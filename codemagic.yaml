@@ -1,0 +1,103 @@
+workflows:
+  react-native-ios-unsigned:
+    name: React Native iOS (Unsigned)
+    max_build_duration: 120
+    instance_type: mac_mini_m2
+    environment:
+      vars:
+        XCODE_SCHEME: "hztube"
+        BUNDLE_ID: "com.hai0z.hztube"
+      node: 20
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Install npm dependencies
+        script: |
+          npm install
+
+      - name: Run Expo Prebuild
+        script: |
+          npx expo prebuild --clean --no-install
+
+      - name: Set Info.plist values
+        script: |
+          PLIST=$CM_BUILD_DIR/ios/$XCODE_SCHEME/Info.plist
+          PLIST_BUDDY=/usr/libexec/PlistBuddy
+          $PLIST_BUDDY -c "Add :ITSAppUsesNonExemptEncryption bool false" "$PLIST" 2>/dev/null || $PLIST_BUDDY -c "Set :ITSAppUsesNonExemptEncryption false" "$PLIST"
+
+      - name: Install CocoaPods dependencies
+        script: |
+          cd ios && pod install
+
+      - name: Build iOS app without signing
+        script: |
+          xcodebuild -workspace ios/$XCODE_SCHEME.xcworkspace \
+            -scheme $XCODE_SCHEME \
+            -configuration Release \
+            -derivedDataPath ios/build \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            DEVELOPMENT_TEAM=""
+
+      - name: Create unsigned IPA
+        script: |
+          cd ios/build/Build/Products/Release-iphoneos
+          mkdir -p Payload
+          cp -r *.app Payload/
+          zip -r "$CM_BUILD_DIR/app-unsigned.ipa" Payload
+          rm -rf Payload
+          echo "✅ IPA created: app-unsigned.ipa"
+
+    artifacts:
+      - app-unsigned.ipa
+      - ios/build/Build/Products/Release-iphoneos/*.app
+
+    publishing:
+      email:
+        recipients:
+          - hainguyen56211@gmail.com
+        notify:
+          success: true
+          failure: true
+
+  react-native-android-unsigned:
+    name: React Native Android (Unsigned)
+    max_build_duration: 120
+    instance_type: mac_mini_m2
+    environment:
+      vars:
+        PACKAGE_NAME: "com.hai0z.hztube"
+      node: 20
+      java: 17
+    scripts:
+      - name: Install npm dependencies
+        script: |
+          npm install
+
+      - name: Run Expo Prebuild
+        script: |
+          npx expo prebuild --clean --no-install
+
+      - name: Set Android SDK location
+        script: |
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/android/local.properties"
+
+      - name: Build Android APK (unsigned)
+        script: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease
+
+    artifacts:
+      - android/app/build/outputs/**/*.apk
+      - android/app/build/outputs/**/*.aab
+
+    publishing:
+      email:
+        recipients:
+          - hainguyen56211@gmail.com
+        notify:
+          success: true
+          failure: true
