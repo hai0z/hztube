@@ -4,7 +4,7 @@ import Observation
 import SwiftUI
 import UIKit
 
-// MARK: - Native Apple TV Video Player Controller
+// MARK: - Textbook Native Apple Video Player Controller
 
 @Observable
 @MainActor
@@ -12,6 +12,7 @@ final class VideoPlayerController: NSObject {
     nonisolated(unsafe) let player: AVPlayer = {
         let p = AVPlayer()
         p.automaticallyWaitsToMinimizeStalling = true
+        p.preventsDisplaySleepDuringVideoPlayback = true
         p.isMuted = true
         p.allowsExternalPlayback = false
         p.usesExternalPlaybackWhileExternalScreenIsActive = false
@@ -29,30 +30,45 @@ final class VideoPlayerController: NSObject {
 
     var isPlaying: Bool = false
     var isBuffering: Bool = true
+    var isMuted: Bool = true
     var currentTime: Double = 0
     var duration: Double = 0
     var hasFailed: Bool = false
+    var hasEnded: Bool = false
     var isInFullscreen: Bool = false
     var isPiPActive: Bool = false
 
     nonisolated(unsafe) private var timeObserverToken: Any?
     private var statusObservation: NSKeyValueObservation?
     private var timeControlObservation: NSKeyValueObservation?
+    private var muteObservation: NSKeyValueObservation?
+    nonisolated(unsafe) private var endObserver: NSObjectProtocol?
+    nonisolated(unsafe) private var failObserver: NSObjectProtocol?
 
     private var pendingSeekTime: Double?
     private var lastSavedTime: Double = 0
-    private var lastStreamRequest: (url: String, referer: String, origin: String, title: String?, subtitle: String?)?
+    private var lastStreamRequest: (
+        url: String,
+        referer: String,
+        origin: String,
+        title: String?,
+        subtitle: String?,
+        isIncognito: Bool
+    )?
     private var onProgressCallback: ((Double, Double) -> Void)?
 
     override init() {
         super.init()
-        configureAudioSession()
+        updateAudioSession(muted: true)
         installPlayerObservers()
     }
 
-    private func configureAudioSession() {
+    // Keeps PiP eligible (.playback) while mixing silently when muted so background music isn't interrupted;
+    // takes exclusive audio focus the moment the user unmutes.
+    private func updateAudioSession(muted: Bool) {
         let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .moviePlayback, options: [])
+        let options: AVAudioSession.CategoryOptions = muted ? [.mixWithOthers] : []
+        try? session.setCategory(.playback, mode: .moviePlayback, options: options)
         try? session.setActive(true)
     }
 
@@ -71,10 +87,6 @@ final class VideoPlayerController: NSObject {
                         self.duration = dur
                     }
                 }
-                if let seekTarget = self.pendingSeekTime, seekTarget >= 3, self.duration > 0 {
-                    self.pendingSeekTime = nil
-                    self.seek(to: min(seekTarget, max(0, self.duration - 2)))
-                }
                 if abs(self.currentTime - self.lastSavedTime) >= 3, self.currentTime >= 2 {
                     self.lastSavedTime = self.currentTime
                     self.onProgressCallback?(self.currentTime, self.duration)
@@ -90,6 +102,7 @@ final class VideoPlayerController: NSObject {
                 case .playing:
                     self.isPlaying = true
                     self.isBuffering = false
+                    self.hasEnded = false
                 case .waitingToPlayAtSpecifiedRate:
                     self.isBuffering = true
                 case .paused:
@@ -101,6 +114,17 @@ final class VideoPlayerController: NSObject {
                 @unknown default:
                     break
                 }
+            }
+        }
+
+        muteObservation = player.observe(\.isMuted, options: [.initial, .new]) { [weak self] player, _ in
+            let muted = player.isMuted
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if self.isMuted != muted {
+                    self.isMuted = muted
+                }
+                self.updateAudioSession(muted: muted)
             }
         }
     }
@@ -116,9 +140,17 @@ final class VideoPlayerController: NSObject {
         title: String? = nil,
         subtitle: String? = nil,
         resumeTime: Double? = nil,
-        preserveMuteState: Bool = false
+        preserveMuteState: Bool = false,
+        isIncognito: Bool = false
     ) {
-        lastStreamRequest = (url: urlString, referer: referer, origin: origin, title: title, subtitle: subtitle)
+        lastStreamRequest = (
+            url: urlString,
+            referer: referer,
+            origin: origin,
+            title: title,
+            subtitle: subtitle,
+            isIncognito: isIncognito
+        )
 
         guard let url = URL(string: urlString) else {
             hasFailed = true
@@ -126,9 +158,11 @@ final class VideoPlayerController: NSObject {
             return
         }
 
+        let preservedRate = player.defaultRate > 0 ? player.defaultRate : 1.0
         hasFailed = false
+        hasEnded = false
         isBuffering = true
-        pendingSeekTime = resumeTime
+        pendingSeekTime = (resumeTime ?? 0) >= 3 ? resumeTime : nil
 
         let headers: [String: String] = [
             "Referer": "\(referer)/",
@@ -142,26 +176,58 @@ final class VideoPlayerController: NSObject {
 
         let asset = AVURLAsset(url: url, options: options)
         let item = AVPlayerItem(asset: asset)
+        item.preferredForwardBufferDuration = 12.0
+        item.canUseNetworkResourcesForLiveStreamingWhilePaused = false
 
-        // Populate Apple TV / Lock Screen / Control Center Now Playing metadata
-        var metadataItems: [AVMetadataItem] = []
-        if let title, !title.isEmpty {
-            let titleMeta = AVMutableMetadataItem()
-            titleMeta.key = AVMetadataKey.commonKeyTitle as NSString
-            titleMeta.keySpace = .common
-            titleMeta.locale = Locale.current
-            titleMeta.value = title as NSString
-            metadataItems.append(titleMeta)
+        // Populate metadata only when not in Incognito mode
+        if !isIncognito {
+            var metadataItems: [AVMetadataItem] = []
+            if let title, !title.isEmpty {
+                let titleMeta = AVMutableMetadataItem()
+                titleMeta.key = AVMetadataKey.commonKeyTitle as NSString
+                titleMeta.keySpace = .common
+                titleMeta.locale = Locale.current
+                titleMeta.value = title as NSString
+                metadataItems.append(titleMeta)
+            }
+            if let subtitle, !subtitle.isEmpty {
+                let subMeta = AVMutableMetadataItem()
+                subMeta.key = AVMetadataKey.commonKeyDescription as NSString
+                subMeta.keySpace = .common
+                subMeta.locale = Locale.current
+                subMeta.value = subtitle as NSString
+                metadataItems.append(subMeta)
+            }
+            item.externalMetadata = metadataItems
         }
-        if let subtitle, !subtitle.isEmpty {
-            let subMeta = AVMutableMetadataItem()
-            subMeta.key = AVMetadataKey.commonKeyDescription as NSString
-            subMeta.keySpace = .common
-            subMeta.locale = Locale.current
-            subMeta.value = subtitle as NSString
-            metadataItems.append(subMeta)
+
+        clearItemNotificationObservers()
+        endObserver = NotificationCenter.default.addObserver(
+            forName: AVPlayerItem.didPlayToEndTimeNotification,
+            object: item,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.hasEnded = true
+                self.isPlaying = false
+                if self.duration > 0 {
+                    self.onProgressCallback?(self.duration, self.duration)
+                }
+            }
         }
-        item.externalMetadata = metadataItems
+        failObserver = NotificationCenter.default.addObserver(
+            forName: AVPlayerItem.failedToPlayToEndTimeNotification,
+            object: item,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.hasFailed = true
+                self.isBuffering = false
+                self.isPlaying = false
+            }
+        }
 
         statusObservation?.invalidate()
         statusObservation = item.observe(\.status, options: [.new]) { [weak self] playerItem, _ in
@@ -175,9 +241,20 @@ final class VideoPlayerController: NSObject {
                     if itemDuration.isFinite && itemDuration > 0 {
                         self.duration = itemDuration
                     }
+                    // Seek directly to resume position before starting playback (zero 00:00 flash)
                     if let seekTarget = self.pendingSeekTime, seekTarget >= 3 {
                         self.pendingSeekTime = nil
-                        self.seek(to: seekTarget)
+                        let safeTarget = self.duration > 0 ? min(seekTarget, max(0, self.duration - 2)) : seekTarget
+                        let cmTarget = CMTime(seconds: safeTarget, preferredTimescale: 600)
+                        self.currentTime = safeTarget
+                        self.player.seek(to: cmTarget, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+                            Task { @MainActor [weak self] in
+                                guard let self else { return }
+                                self.player.playImmediately(atRate: preservedRate)
+                            }
+                        }
+                    } else if self.player.timeControlStatus == .paused && !self.hasEnded {
+                        self.player.playImmediately(atRate: preservedRate)
                     }
                 case .failed:
                     self.isBuffering = false
@@ -191,11 +268,26 @@ final class VideoPlayerController: NSObject {
 
         player.allowsExternalPlayback = false
         player.usesExternalPlaybackWhileExternalScreenIsActive = false
+        player.defaultRate = preservedRate
         if !preserveMuteState {
             player.isMuted = true
+            isMuted = true
+            updateAudioSession(muted: true)
         }
         player.replaceCurrentItem(with: item)
-        player.play()
+
+        // Start immediately only if starting from 0; otherwise wait cleanly for readyToPlay seek
+        if pendingSeekTime == nil {
+            player.playImmediately(atRate: preservedRate)
+        }
+    }
+
+    func toggleMute() {
+        HapticEngine.selection()
+        let nextMuted = !player.isMuted
+        player.isMuted = nextMuted
+        isMuted = nextMuted
+        updateAudioSession(muted: nextMuted)
     }
 
     func retryLoad() {
@@ -209,7 +301,8 @@ final class VideoPlayerController: NSObject {
             title: req.title,
             subtitle: req.subtitle,
             resumeTime: resume,
-            preserveMuteState: true
+            preserveMuteState: true,
+            isIncognito: req.isIncognito
         )
     }
 
@@ -218,40 +311,62 @@ final class VideoPlayerController: NSObject {
         let target = CMTime(seconds: clamped, preferredTimescale: 600)
         let tolerance = CMTime(seconds: 0.5, preferredTimescale: 600)
         currentTime = clamped
+        hasEnded = false
         player.seek(to: target, toleranceBefore: tolerance, toleranceAfter: tolerance)
     }
 
     func restartFromBeginning() {
         HapticEngine.selection()
         pendingSeekTime = nil
-        seek(to: 0)
-        player.play()
+        hasEnded = false
+        let targetRate = player.defaultRate > 0 ? player.defaultRate : 1.0
+        currentTime = 0
+        player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.player.playImmediately(atRate: targetRate)
+            }
+        }
     }
 
-    func pauseAndSave() {
+    func saveProgressNow() {
         if currentTime >= 2 {
+            lastSavedTime = currentTime
             onProgressCallback?(currentTime, duration)
         }
-        player.pause()
-        isPlaying = false
     }
 
-    func cleanup() {
-        pauseAndSave()
-        if let token = timeObserverToken {
-            player.removeTimeObserver(token)
-            timeObserverToken = nil
+    func pauseAndSave(deactivateSession: Bool = false) {
+        saveProgressNow()
+        player.pause()
+        isPlaying = false
+        if deactivateSession {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }
-        statusObservation?.invalidate()
-        timeControlObservation?.invalidate()
-        player.replaceCurrentItem(with: nil)
+    }
+
+    private func clearItemNotificationObservers() {
+        if let endObserver {
+            NotificationCenter.default.removeObserver(endObserver)
+            self.endObserver = nil
+        }
+        if let failObserver {
+            NotificationCenter.default.removeObserver(failObserver)
+            self.failObserver = nil
+        }
     }
 
     deinit {
         if let token = timeObserverToken {
             player.removeTimeObserver(token)
         }
+        if let endObserver {
+            NotificationCenter.default.removeObserver(endObserver)
+        }
+        if let failObserver {
+            NotificationCenter.default.removeObserver(failObserver)
+        }
         player.pause()
+        player.replaceCurrentItem(with: nil)
     }
 }
 
@@ -259,6 +374,7 @@ final class VideoPlayerController: NSObject {
 
 struct NativeAppleTVPlayerView: UIViewControllerRepresentable {
     let controller: VideoPlayerController
+    let isIncognito: Bool
 
     func makeCoordinator() -> Coordinator {
         Coordinator(controller: controller)
@@ -273,7 +389,8 @@ struct NativeAppleTVPlayerView: UIViewControllerRepresentable {
         playerVC.canStartPictureInPictureAutomaticallyFromInline = true
         playerVC.entersFullScreenWhenPlaybackBegins = false
         playerVC.exitsFullScreenWhenPlaybackEnds = false
-        playerVC.updatesNowPlayingInfoCenter = true
+        playerVC.updatesNowPlayingInfoCenter = !isIncognito
+        playerVC.allowsVideoFrameAnalysis = false
         playerVC.videoGravity = .resizeAspect
         playerVC.speeds = VideoPlayerController.playbackSpeeds
         playerVC.view.backgroundColor = .black
@@ -283,6 +400,9 @@ struct NativeAppleTVPlayerView: UIViewControllerRepresentable {
     func updateUIViewController(_ uiViewController: AVPlayerViewController, context: Context) {
         if uiViewController.player !== controller.player {
             uiViewController.player = controller.player
+        }
+        if uiViewController.updatesNowPlayingInfoCenter != !isIncognito {
+            uiViewController.updatesNowPlayingInfoCenter = !isIncognito
         }
         context.coordinator.controller = controller
     }

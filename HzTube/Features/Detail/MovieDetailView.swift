@@ -8,6 +8,7 @@ struct MovieDetailView: View {
 
     @Environment(AppStore.self) private var store
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var playerController = VideoPlayerController()
     @State private var detail: MovieDetail?
@@ -50,36 +51,49 @@ struct MovieDetailView: View {
         activeVariant?.is4K == true || (detail?.title ?? movie.title).localizedCaseInsensitiveContains("4k")
     }
 
+    private var nextRelatedMovie: Movie? {
+        detail?.related.first
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            // 1. Native Apple TV AVPlayerViewController (16:9 Edge-to-Edge)
+            // 1. Pinned Edge-to-Edge 16:9 Native Apple AVPlayerViewController
             nativePlayerSection
 
-            // 2. Non-intrusive Apple TV Resume Strip (never blocks player controls)
-            if showResumeBanner, let savedResumeTime {
+            // 2. Non-intrusive Status Bar directly below Player (Resume or End-of-Video Up Next)
+            if playerController.hasEnded {
+                playbackEndedStrip
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            } else if showResumeBanner, let savedResumeTime {
                 resumeStrip(time: savedResumeTime)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
 
-            // 3. Apple TV Editorial Detail Scroll Content
+            // 3. Scrollable Apple Editorial Detail Area (Title renders instantly — zero blank flash)
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 18) {
+                    // Instant Header (available immediately from `movie`)
+                    VStack(alignment: .leading, spacing: 9) {
+                        Text(detail?.title ?? movie.title)
+                            .font(.title3.weight(.bold))
+                            .foregroundStyle(.primary)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        appleTechBadgesRow
+                    }
+                    .padding(.horizontal, AppDesign.horizontalPadding)
+
+                    // Single-row Horizontal Liquid Glass Action Bar (zero truncation on any iPhone)
+                    actionBarStrip
+
                     if isLoading && detail == nil {
-                        HStack(spacing: 10) {
-                            ProgressView()
-                            Text("Đang tải thông tin phim…")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 36)
+                        loadingDetailSkeleton
                     } else if let detail {
-                        detailBodyContent(detail)
+                        loadedDetailSections(detail)
                     }
                 }
-                .padding(.horizontal, AppDesign.horizontalPadding)
-                .padding(.top, 16)
-                .padding(.bottom, 36)
+                .padding(.top, 14)
+                .padding(.bottom, 32)
             }
             .scrollIndicators(.hidden)
             .scrollEdgeEffectStyle(.soft, for: .bottom)
@@ -87,52 +101,66 @@ struct MovieDetailView: View {
         .background(CinemaAmbientBackground(theme: store.theme))
         .navigationTitle(detail?.code ?? movie.code ?? "")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 IncognitoToolbarButton()
             }
         }
+        .animation(.snappy, value: showResumeBanner)
+        .animation(.snappy, value: playerController.hasEnded)
         .task(id: movie.url) {
             await loadDetail()
+        }
+        .onAppear {
+            if !playerController.isInFullscreen {
+                OrientationController.lockPortrait()
+            }
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .background && !playerController.isPiPActive {
+                playerController.saveProgressNow()
+            }
         }
         .onDisappear {
             if !playerController.isInFullscreen && !playerController.isPiPActive {
                 OrientationController.lockPortrait()
-                playerController.pauseAndSave()
+                playerController.pauseAndSave(deactivateSession: true)
             }
         }
     }
 
-    // MARK: - Native Apple TV Player Stage
+    // MARK: - Pinned 16:9 Native Apple Player Stage
 
     private var nativePlayerSection: some View {
         ZStack {
             Color.black
 
-            // Keep AVPlayerViewController mounted continuously (zero flicker on quality switch or fullscreen return)
             if activeStreamURL != nil {
-                NativeAppleTVPlayerView(controller: playerController)
+                NativeAppleTVPlayerView(
+                    controller: playerController,
+                    isIncognito: store.isIncognito
+                )
             } else {
-                // Poster backdrop while resolving HLS stream
                 CachedAsyncImage(urlString: movie.thumbnail, contentMode: .fill, maxPixelSize: 960)
                     .opacity(0.45)
                     .clipped()
                     .allowsHitTesting(false)
             }
 
-            // Loading indicator while fetching detail / resolving manifest
+            // Loading indicator while fetching manifest / stream URL
             if isLoading && activeStreamURL == nil {
                 VStack(spacing: 10) {
                     ProgressView()
                         .tint(Color.white)
                     Text("Đang kết nối luồng video…")
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(Color.white.opacity(0.85))
+                        .foregroundStyle(Color.white.opacity(0.86))
                 }
                 .allowsHitTesting(false)
             }
 
-            // Error state with one-tap Retry
+            // Clean Error State with One-Tap Retry
             if (!isLoading && activeStreamURL == nil) || playerController.hasFailed {
                 VStack(spacing: 10) {
                     Image(systemName: "exclamationmark.triangle.fill")
@@ -157,15 +185,20 @@ struct MovieDetailView: View {
                     .tint(store.accentColor)
                 }
                 .padding(18)
-                .background(Color.black.opacity(0.76), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .background(Color.black.opacity(0.78), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
         }
         .aspectRatio(16 / 9, contentMode: .fit)
         .frame(maxWidth: .infinity)
         .clipped()
+        .overlay(alignment: .bottom) {
+            if colorScheme == .light {
+                Divider()
+            }
+        }
     }
 
-    // MARK: - Compact Apple TV Resume Strip (Below Player)
+    // MARK: - Non-Intrusive Below-Player Status Strips
 
     private func resumeStrip(time: Double) -> some View {
         HStack(spacing: 10) {
@@ -209,70 +242,85 @@ struct MovieDetailView: View {
         }
         .padding(.horizontal, AppDesign.horizontalPadding)
         .padding(.vertical, 8)
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
+        .background(Color(uiColor: .secondarySystemBackground))
         .overlay(alignment: .bottom) {
             Divider()
         }
     }
 
-    // MARK: - Apple TV Editorial Content Sections
+    private var playbackEndedStrip: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(AppDesign.successGreen)
 
-    @ViewBuilder
-    private func detailBodyContent(_ detail: MovieDetail) -> some View {
-        // Title + Apple TV Monochrome Technical Badges
-        VStack(alignment: .leading, spacing: 10) {
-            Text(detail.title)
-                .font(.title3.weight(.bold))
+            Text("Đã phát xong")
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(.primary)
-                .fixedSize(horizontal: false, vertical: true)
 
-            appleTVTechBadgesRow(detail)
+            Spacer(minLength: 4)
+
+            Button {
+                playerController.restartFromBeginning()
+            } label: {
+                Label("Phát lại", systemImage: "arrow.counterclockwise")
+                    .font(.caption2.weight(.semibold))
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .controlSize(.mini)
+
+            if let nextMovie = nextRelatedMovie {
+                Button {
+                    HapticEngine.selection()
+                    let tid = "detail-\(movie.url)-next-\(nextMovie.url)"
+                    onSelectMovie(MovieDestination(movie: nextMovie, transitionID: tid))
+                } label: {
+                    Label("Phát tiếp", systemImage: "forward.end.fill")
+                        .font(.caption2.weight(.semibold))
+                }
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .controlSize(.mini)
+                .tint(store.accentColor)
+            }
         }
-
-        // Apple TV Action Bar (Quality + Watchlist + Share)
-        actionButtonsRow(detail)
-
-        // Synopsis
-        if !detail.fullDescription.isEmpty {
+        .padding(.horizontal, AppDesign.horizontalPadding)
+        .padding(.vertical, 8)
+        .background(Color(uiColor: .secondarySystemBackground))
+        .overlay(alignment: .bottom) {
             Divider()
-            synopsisSection(detail)
-        }
-
-        // Cast & Tags
-        if !detail.tags.isEmpty {
-            Divider()
-            tagsSection(detail.tags)
-        }
-
-        // Related Titles (Apple TV "Related" Shelf)
-        if !detail.related.isEmpty {
-            Divider()
-            relatedSection(detail.related)
         }
     }
 
-    private func appleTVTechBadgesRow(_ detail: MovieDetail) -> some View {
-        HStack(spacing: 6) {
-            if let code = detail.code ?? movie.code, !code.isEmpty {
-                Text(code)
+    // MARK: - Technical Badges & Horizontal Liquid Glass Action Strip
+
+    private var appleTechBadgesRow: some View {
+        let codeText = detail?.code ?? movie.code
+        let vietsub = detail?.isVietsub ?? movie.isVietsub
+        let viewsText = detail?.views ?? movie.view
+
+        return HStack(spacing: 6) {
+            if let codeText, !codeText.isEmpty {
+                Text(codeText)
                     .font(.caption2.weight(.bold).monospacedDigit())
                     .foregroundStyle(store.accentColor)
             }
 
-            appleTVMiniTag(qualityBadgeTag)
+            appleMiniTag(qualityBadgeTag)
 
             if is4K {
-                appleTVMiniTag("HDR")
+                appleMiniTag("HDR")
             }
 
-            if detail.isVietsub {
-                appleTVMiniTag("VIETSUB")
+            if vietsub {
+                appleMiniTag("VIETSUB")
             }
 
-            appleTVMiniTag("18+")
+            appleMiniTag("18+")
 
-            if let views = detail.views, !views.isEmpty {
-                Text("· \(views)")
+            if let viewsText, !viewsText.isEmpty {
+                Text("· \(viewsText)")
                     .font(.caption2.weight(.medium))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -282,7 +330,7 @@ struct MovieDetailView: View {
         }
     }
 
-    private func appleTVMiniTag(_ label: String) -> some View {
+    private func appleMiniTag(_ label: String) -> some View {
         Text(label)
             .font(.system(size: 9.5, weight: .bold))
             .foregroundStyle(.secondary)
@@ -294,77 +342,155 @@ struct MovieDetailView: View {
             )
     }
 
-    private func actionButtonsRow(_ detail: MovieDetail) -> some View {
-        let variants = detail.video.variants
+    private var actionBarStrip: some View {
+        let variants = detail?.video.variants ?? []
+        let shareURL = URL(string: detail?.url ?? movie.url)
 
-        return GlassEffectContainer(spacing: 10) {
-            HStack(spacing: 10) {
-                if variants.count > 1 {
-                    Menu {
-                        ForEach(variants) { variant in
-                            Button {
-                                selectVariant(variant)
-                            } label: {
-                                HStack {
-                                    Text(variant.displayLabel)
-                                    if activeVariant?.url == variant.url {
-                                        Image(systemName: "checkmark")
+        return ScrollView(.horizontal) {
+            GlassEffectContainer(spacing: 8) {
+                HStack(spacing: 8) {
+                    // 1. Instant 1-Tap Sound Toggle (Synced 2-way with AVPlayerViewController's Auto-Mute)
+                    if playerController.isMuted {
+                        Button {
+                            playerController.toggleMute()
+                        } label: {
+                            Label("Bật tiếng", systemImage: "speaker.slash.fill")
+                                .font(.subheadline.weight(.semibold))
+                                .padding(.vertical, 2)
+                        }
+                        .buttonStyle(.glassProminent)
+                        .buttonBorderShape(.capsule)
+                        .tint(store.accentColor)
+                    } else {
+                        Button {
+                            playerController.toggleMute()
+                        } label: {
+                            Label("Tắt tiếng", systemImage: "speaker.wave.2.fill")
+                                .font(.subheadline.weight(.medium))
+                                .padding(.vertical, 2)
+                        }
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.capsule)
+                    }
+
+                    // 2. Quality Switcher Menu (Preserves mute & playback speed seamlessly)
+                    if variants.count > 1 {
+                        Menu {
+                            ForEach(variants) { variant in
+                                Button {
+                                    selectVariant(variant)
+                                } label: {
+                                    HStack {
+                                        Text(variant.displayLabel)
+                                        if activeVariant?.url == variant.url {
+                                            Image(systemName: "checkmark")
+                                        }
                                     }
                                 }
                             }
+                        } label: {
+                            Label(activeVariant?.shortTag ?? qualityBadgeTag, systemImage: "sparkles.tv")
+                                .font(.subheadline.weight(.medium))
+                                .padding(.vertical, 2)
+                        }
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.capsule)
+                    }
+
+                    // 3. Watchlist / Favorite Toggle
+                    Button {
+                        withAnimation(.snappy) {
+                            _ = store.toggleFavorite(activeMovie)
                         }
                     } label: {
-                        Label(activeVariant?.shortTag ?? qualityBadgeTag, systemImage: "sparkles.tv")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 4)
-                    }
-                    .buttonStyle(.glassProminent)
-                    .buttonBorderShape(.capsule)
-                    .tint(store.accentColor)
-                } else {
-                    Button {
-                        playerController.restartFromBeginning()
-                    } label: {
-                        Label("Từ đầu", systemImage: "arrow.counterclockwise")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 4)
-                    }
-                    .buttonStyle(.glassProminent)
-                    .buttonBorderShape(.capsule)
-                    .tint(store.accentColor)
-                }
-
-                Button {
-                    withAnimation(.snappy) {
-                        _ = store.toggleFavorite(activeMovie)
-                    }
-                } label: {
-                    Label(isFavorite ? "Đã lưu" : "Danh sách", systemImage: isFavorite ? "checkmark" : "plus")
-                        .font(.subheadline.weight(.medium))
-                        .symbolEffect(.bounce, value: isFavorite)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 4)
-                }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.capsule)
-                .tint(isFavorite ? store.accentColor : nil)
-
-                if let shareURL = URL(string: detail.url) {
-                    ShareLink(
-                        item: shareURL,
-                        subject: Text(detail.title),
-                        message: Text("\(detail.title) — \(detail.url)")
-                    ) {
-                        Image(systemName: "square.and.arrow.up")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(width: 30, height: 26)
+                        Label(isFavorite ? "Đã lưu" : "Danh sách", systemImage: isFavorite ? "checkmark" : "plus")
+                            .font(.subheadline.weight(.medium))
+                            .symbolEffect(.bounce, value: isFavorite)
+                            .padding(.vertical, 2)
                     }
                     .buttonStyle(.glass)
-                    .buttonBorderShape(.circle)
+                    .buttonBorderShape(.capsule)
+                    .tint(isFavorite ? store.accentColor : nil)
+
+                    // 4. Restart from Beginning
+                    if activeStreamURL != nil {
+                        Button {
+                            playerController.restartFromBeginning()
+                            withAnimation(.snappy) {
+                                showResumeBanner = false
+                            }
+                        } label: {
+                            Label("Từ đầu", systemImage: "arrow.counterclockwise")
+                                .font(.subheadline.weight(.medium))
+                                .padding(.vertical, 2)
+                        }
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.capsule)
+                    }
+
+                    // 5. Native Share Sheet
+                    if let shareURL {
+                        ShareLink(
+                            item: shareURL,
+                            subject: Text(detail?.title ?? movie.title),
+                            message: Text("\(detail?.title ?? movie.title) — \(shareURL.absoluteString)")
+                        ) {
+                            Label("Chia sẻ", systemImage: "square.and.arrow.up")
+                                .font(.subheadline.weight(.medium))
+                                .padding(.vertical, 2)
+                        }
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.capsule)
+                    }
                 }
             }
+        }
+        .contentMargins(.horizontal, AppDesign.horizontalPadding, for: .scrollContent)
+        .scrollIndicators(.hidden)
+    }
+
+    // MARK: - Loading Skeleton & Loaded Sections
+
+    private var loadingDetailSkeleton: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Divider()
+                .padding(.horizontal, AppDesign.horizontalPadding)
+
+            VStack(alignment: .leading, spacing: 8) {
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(Color(uiColor: .tertiarySystemFill))
+                    .frame(height: 12)
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(Color(uiColor: .quaternarySystemFill))
+                    .frame(width: 240, height: 12)
+            }
+            .padding(.horizontal, AppDesign.horizontalPadding)
+            .redacted(reason: .placeholder)
+
+            MovieGridSkeletonView(count: 4)
+        }
+    }
+
+    @ViewBuilder
+    private func loadedDetailSections(_ detail: MovieDetail) -> some View {
+        if !detail.fullDescription.isEmpty {
+            Divider()
+                .padding(.horizontal, AppDesign.horizontalPadding)
+            synopsisSection(detail)
+                .padding(.horizontal, AppDesign.horizontalPadding)
+        }
+
+        if !detail.tags.isEmpty {
+            Divider()
+                .padding(.horizontal, AppDesign.horizontalPadding)
+            tagsSection(detail.tags)
+        }
+
+        if !detail.related.isEmpty {
+            Divider()
+                .padding(.horizontal, AppDesign.horizontalPadding)
+            relatedSection(detail.related)
+                .padding(.horizontal, AppDesign.horizontalPadding)
         }
     }
 
@@ -397,6 +523,7 @@ struct MovieDetailView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Diễn viên & Thẻ")
                 .font(.headline)
+                .padding(.horizontal, AppDesign.horizontalPadding)
 
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
@@ -417,6 +544,7 @@ struct MovieDetailView: View {
                     }
                 }
             }
+            .contentMargins(.horizontal, AppDesign.horizontalPadding, for: .scrollContent)
             .scrollIndicators(.hidden)
         }
     }
@@ -476,7 +604,9 @@ struct MovieDetailView: View {
                     origin: origin,
                     title: fetched.title,
                     subtitle: fetched.code,
-                    resumeTime: resumePoint
+                    resumeTime: resumePoint,
+                    preserveMuteState: false,
+                    isIncognito: store.isIncognito
                 )
             }
         } catch {
@@ -499,14 +629,15 @@ struct MovieDetailView: View {
             title: detail?.title ?? movie.title,
             subtitle: detail?.code ?? movie.code,
             resumeTime: resumeAt,
-            preserveMuteState: true
+            preserveMuteState: true,
+            isIncognito: store.isIncognito
         )
         store.showToast("Đã chuyển sang \(variant.displayLabel)", icon: "sparkles.tv", tone: .accent)
     }
 
     private func scheduleResumeBannerDismiss() {
         Task {
-            try? await Task.sleep(for: .seconds(6.0))
+            try? await Task.sleep(for: .seconds(6.5))
             if !Task.isCancelled {
                 withAnimation(.easeOut(duration: 0.25)) {
                     showResumeBanner = false
