@@ -17,8 +17,8 @@ struct HomeView: View {
     @State private var showClearContinueAlert = false
 
     private let gridColumns = [
-        GridItem(.flexible(), spacing: 12),
-        GridItem(.flexible(), spacing: 12)
+        GridItem(.flexible(), spacing: 14),
+        GridItem(.flexible(), spacing: 14)
     ]
 
     private var spotlightMovies: [Movie] {
@@ -72,7 +72,7 @@ struct HomeView: View {
                                     subtitle: "Trang \(currentPage) / \(max(totalPages, 1))"
                                 )
 
-                                LazyVGrid(columns: gridColumns, spacing: 14) {
+                                LazyVGrid(columns: gridColumns, spacing: 18) {
                                     ForEach(Array(gridMovies.enumerated()), id: \.element.id) { index, movie in
                                         let tid = "home-grid-\(selectedCategory.slug)-\(movie.url)"
                                         MovieCardView(
@@ -263,7 +263,7 @@ struct HomeView: View {
             }
 
             ScrollView(.horizontal) {
-                LazyHStack(spacing: 12) {
+                LazyHStack(spacing: 14) {
                     ForEach(Array(trendingMovies.enumerated()), id: \.element.id) { index, movie in
                         let tid = "home-trending-\(movie.url)"
                         MovieCardView(
@@ -271,7 +271,7 @@ struct HomeView: View {
                             transitionID: tid,
                             namespace: zoomNamespace,
                             rank: index + 1,
-                            fixedWidth: 216
+                            fixedWidth: 226
                         ) { dest in
                             path.append(dest)
                         }
@@ -289,7 +289,7 @@ struct HomeView: View {
         VStack(spacing: 18) {
             RoundedRectangle(cornerRadius: AppDesign.spotlightCornerRadius, style: .continuous)
                 .fill(Color(uiColor: .secondarySystemGroupedBackground))
-                .frame(height: 318)
+                .frame(height: 365)
                 .padding(.horizontal, AppDesign.horizontalPadding)
                 .redacted(reason: .placeholder)
 
@@ -366,7 +366,7 @@ struct HomeView: View {
     }
 }
 
-// MARK: - Clean Apple Continue Watching Card
+// MARK: - Authentic Apple TV Frameless Continue Watching Card
 
 private struct ContinueWatchingCardView: View {
     let item: WatchProgress
@@ -379,32 +379,21 @@ private struct ContinueWatchingCardView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 7) {
             ZStack {
-                Color.clear
-                    .frame(width: 228, height: 128)
+                Color(uiColor: .secondarySystemFill)
+                    .frame(width: 246, height: 138)
                     .overlay {
-                        CachedAsyncImage(urlString: item.movie.thumbnail, contentMode: .fill, maxPixelSize: 480)
+                        CachedAsyncImage(urlString: item.movie.thumbnail, contentMode: .fill, maxPixelSize: 520)
                     }
                     .clipped()
 
                 LinearGradient(
-                    colors: [Color.clear, Color.black.opacity(0.55)],
-                    startPoint: .top,
+                    colors: [Color.clear, Color.black.opacity(0.68)],
+                    startPoint: .center,
                     endPoint: .bottom
                 )
-
-                Image(systemName: "play.fill")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(Color.white)
-                    .offset(x: 1)
-                    .frame(width: 40, height: 40)
-                    .background(Color.black.opacity(0.56), in: Circle())
-                    .overlay(
-                        Circle()
-                            .stroke(Color.white.opacity(0.22), lineWidth: 0.5)
-                    )
-                    .allowsHitTesting(false)
+                .allowsHitTesting(false)
 
                 VStack {
                     HStack {
@@ -413,58 +402,65 @@ private struct ContinueWatchingCardView: View {
                             Image(systemName: "xmark")
                                 .font(.system(size: 10, weight: .bold))
                                 .foregroundStyle(Color.white)
-                                .frame(width: 26, height: 26)
-                                .background(Color.black.opacity(0.56), in: Circle())
+                                .frame(width: 24, height: 24)
+                                .background(Color.black.opacity(0.54), in: Circle())
                                 .overlay(
                                     Circle()
-                                        .stroke(Color.white.opacity(0.20), lineWidth: 0.5)
+                                        .stroke(Color.white.opacity(0.18), lineWidth: 0.5)
                                 )
                                 .contentShape(Circle())
                         }
                         .buttonStyle(.plain)
                     }
+
                     Spacer()
+
+                    HStack(spacing: 5) {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 9.5, weight: .bold))
+                        Text(item.remainingText)
+                            .font(.caption2.weight(.semibold))
+                        Spacer()
+                    }
+                    .foregroundStyle(Color.white.opacity(0.92))
+                    .padding(.bottom, 5)
+                    .allowsHitTesting(false)
                 }
-                .padding(8)
+                .padding(.horizontal, 9)
+                .padding(.top, 8)
+                .padding(.bottom, 4)
 
                 VStack {
                     Spacer()
-                    LightweightProgressBar(progress: item.clampedProgress, tint: store.accentColor)
+                    LightweightProgressBar(progress: item.clampedProgress, tint: Color.white, height: 3)
                 }
             }
-            .frame(width: 228, height: 128)
-            .clipped()
+            .frame(width: 246, height: 138)
+            .clipShape(RoundedRectangle(cornerRadius: AppDesign.cardCornerRadius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: AppDesign.cardCornerRadius, style: .continuous)
+                    .stroke(
+                        colorScheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.08),
+                        lineWidth: 0.5
+                    )
+            )
 
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 5) {
-                    Text(item.remainingText)
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(store.accentColor)
-                    if let code = item.movie.code, !code.isEmpty {
-                        Text("· \(code)")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
                 Text(item.movie.title)
-                    .font(.caption.weight(.medium))
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
+
+                if let code = item.movie.code, !code.isEmpty {
+                    Text(code)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .frame(width: 228, alignment: .leading)
+            .padding(.horizontal, 2)
+            .frame(width: 246, alignment: .leading)
         }
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: AppDesign.cardCornerRadius, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: AppDesign.cardCornerRadius, style: .continuous)
-                .stroke(
-                    colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06),
-                    lineWidth: 0.5
-                )
-        )
         .contentShape(RoundedRectangle(cornerRadius: AppDesign.cardCornerRadius, style: .continuous))
         .onTapGesture {
             HapticEngine.selection()

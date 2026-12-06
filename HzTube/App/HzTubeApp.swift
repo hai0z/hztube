@@ -1,34 +1,44 @@
 import SwiftUI
 import UIKit
 
-// MARK: - Orientation Controller (Portrait Default + True Landscape Fullscreen Video)
+// MARK: - Orientation Controller (Portrait Default + Smooth AVKit Fullscreen Rotation)
 
 @MainActor
 final class OrientationController {
     static var allowedMask: UIInterfaceOrientationMask = .portrait
 
-    static func lockLandscape() {
-        allowedMask = .landscape
-        requestGeometryUpdate(.landscapeRight)
+    static func allowAllVideoOrientations() {
+        allowedMask = .allButUpsideDown
+        notifySupportedOrientationsChanged()
     }
 
     static func lockPortrait() {
         allowedMask = .portrait
+        notifySupportedOrientationsChanged()
         requestGeometryUpdate(.portrait)
+    }
+
+    private static func notifySupportedOrientationsChanged() {
+        for scene in UIApplication.shared.connectedScenes {
+            guard let windowScene = scene as? UIWindowScene else { continue }
+            for window in windowScene.windows {
+                if var vc = window.rootViewController {
+                    vc.setNeedsUpdateOfSupportedInterfaceOrientations()
+                    while let presented = vc.presentedViewController {
+                        presented.setNeedsUpdateOfSupportedInterfaceOrientations()
+                        vc = presented
+                    }
+                }
+            }
+        }
     }
 
     private static func requestGeometryUpdate(_ mask: UIInterfaceOrientationMask) {
         guard let windowScene = UIApplication.shared.connectedScenes
             .compactMap({ $0 as? UIWindowScene })
-            .first else { return }
+            .first(where: { $0.activationState == .foregroundActive })
+            ?? UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
 
-        if var topVC = windowScene.windows.first(where: \.isKeyWindow)?.rootViewController {
-            topVC.setNeedsUpdateOfSupportedInterfaceOrientations()
-            while let presented = topVC.presentedViewController {
-                presented.setNeedsUpdateOfSupportedInterfaceOrientations()
-                topVC = presented
-            }
-        }
         windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
     }
 }

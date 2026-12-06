@@ -20,8 +20,8 @@ struct SearchView: View {
     private let popularCodes = ["SSIS", "MIDE", "IPX", "STARS", "JUL", "MIDV", "PRED"]
     private let popularTopics = ["Không che", "Vietsub", "4K", "Beauty"]
     private let gridColumns = [
-        GridItem(.flexible(), spacing: 12),
-        GridItem(.flexible(), spacing: 12)
+        GridItem(.flexible(), spacing: 14),
+        GridItem(.flexible(), spacing: 14)
     ]
 
     var body: some View {
@@ -281,7 +281,7 @@ struct SearchView: View {
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, AppDesign.horizontalPadding)
 
-                LazyVGrid(columns: gridColumns, spacing: 14) {
+                LazyVGrid(columns: gridColumns, spacing: 18) {
                     ForEach(Array(movies.enumerated()), id: \.element.id) { index, movie in
                         let tid = "search-\(activeKeyword)-\(movie.url)"
                         MovieCardView(

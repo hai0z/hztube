@@ -16,8 +16,8 @@ struct TagMoviesView: View {
     @State private var isLoadingMore = false
 
     private let gridColumns = [
-        GridItem(.flexible(), spacing: 12),
-        GridItem(.flexible(), spacing: 12)
+        GridItem(.flexible(), spacing: 14),
+        GridItem(.flexible(), spacing: 14)
     ]
 
     private var displayTitle: String {
@@ -46,7 +46,7 @@ struct TagMoviesView: View {
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, AppDesign.horizontalPadding)
 
-                        LazyVGrid(columns: gridColumns, spacing: 14) {
+                        LazyVGrid(columns: gridColumns, spacing: 18) {
                             ForEach(Array(movies.enumerated()), id: \.element.id) { index, movie in
                                 let tid = "tag-\(tagSlug)-\(movie.url)"
                                 MovieCardView(

@@ -14,18 +14,18 @@ on:
         required: false
         default: "com.hai0z.hztube"
       runner:
-        description: "GitHub Actions runner (mặc định: macos-26)"
+        description: "GitHub Actions runner (mặc định: bitrise-runner-test)"
         required: false
-        default: "macos-26"
+        default: "bitrise-runner-test"
 
 permissions:
   contents: write
 
 jobs:
   build-ios-swift-ipa:
-    name: Build Pure Swift iOS 26 IPA (arm64 · macOS 26)
-    runs-on: ${{ github.event.inputs.runner || 'macos-26' }}
-    timeout-minutes: 30
+    name: Build Pure Swift iOS 26 IPA (arm64 · Bitrise M6)
+    runs-on: ${{ github.event.inputs.runner || 'bitrise-runner-test' }}
+    timeout-minutes: 20
 
     steps:
       - name: Checkout repository

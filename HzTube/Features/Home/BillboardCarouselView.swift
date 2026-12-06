@@ -23,7 +23,7 @@ struct BillboardCarouselView: View {
                             let transitionID = "\(sectionPrefix)-spotlight-\(movie.url)"
                             let destination = MovieDestination(movie: movie, transitionID: transitionID)
 
-                            AppleSpotlightCard(
+                            AppleTVHeroCard(
                                 movie: movie,
                                 tagLabel: tagLabel,
                                 destination: destination,
@@ -46,7 +46,7 @@ struct BillboardCarouselView: View {
                     }
                 }
 
-                // Minimal Apple Page Indicators
+                // Minimal Apple TV Page Dots
                 if movies.count > 1 {
                     HStack(spacing: 6) {
                         ForEach(movies) { movie in
@@ -58,13 +58,13 @@ struct BillboardCarouselView: View {
                                     activeMovieID = movie.id
                                 }
                             } label: {
-                                Capsule()
-                                    .fill(isActive ? store.accentColor : Color.secondary.opacity(0.32))
-                                    .frame(width: isActive ? 20 : 6, height: 6)
+                                Circle()
+                                    .fill(isActive ? Color.primary : Color.secondary.opacity(0.32))
+                                    .frame(width: isActive ? 7 : 6, height: isActive ? 7 : 6)
                                     .animation(.snappy, value: isActive)
                             }
                             .buttonStyle(.plain)
-                            .padding(.vertical, 4)
+                            .padding(.vertical, 3)
                         }
                     }
                 }
@@ -82,9 +82,9 @@ struct BillboardCarouselView: View {
             .task(id: movies.map(\.id)) {
                 guard movies.count > 1 else { return }
                 while !Task.isCancelled {
-                    try? await Task.sleep(for: .seconds(5.0))
+                    try? await Task.sleep(for: .seconds(5.5))
                     guard !Task.isCancelled else { break }
-                    guard Date().timeIntervalSince(userInteractedAt) > 4.0 else { continue }
+                    guard Date().timeIntervalSince(userInteractedAt) > 4.5 else { continue }
                     let currentID = activeMovieID ?? movies.first?.id
                     if let idx = movies.firstIndex(where: { $0.id == currentID }) {
                         let nextID = movies[(idx + 1) % movies.count].id
@@ -99,9 +99,9 @@ struct BillboardCarouselView: View {
     }
 }
 
-// MARK: - Apple Spotlight Hero Card (Inspired by LoL Tracker SpotlightCardView)
+// MARK: - Apple TV Full-Bleed Cinematic Hero Card (Zero .glassEffect for 120Hz scrolling)
 
-private struct AppleSpotlightCard: View {
+private struct AppleTVHeroCard: View {
     let movie: Movie
     let tagLabel: String
     let destination: MovieDestination
@@ -109,145 +109,117 @@ private struct AppleSpotlightCard: View {
     let onSelect: () -> Void
 
     @Environment(AppStore.self) private var store
-    @Environment(\.colorScheme) private var colorScheme
 
     private var isFavorite: Bool {
         store.isFavorite(movie.url)
     }
 
-    private var metadataLine: String {
-        var parts: [String] = [tagLabel]
-        if movie.isVietsub { parts.append("Vietsub") }
-        parts.append(movie.resolutionTag)
-        if let view = movie.view, !view.isEmpty {
-            parts.append("\(view) lượt xem")
+    private var eyebrowLine: String {
+        var parts: [String] = [tagLabel.uppercased()]
+        if let code = movie.code, !code.isEmpty {
+            parts.append(code.uppercased())
         }
+        parts.append(movie.resolutionTag)
+        if movie.isVietsub { parts.append("VIETSUB") }
         return parts.joined(separator: " · ")
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            // 1. Clean Unobstructed Hero Artwork bleeding smoothly into card surface
-            ZStack(alignment: .top) {
-                Color.clear
-                    .frame(height: 205)
-                    .overlay {
-                        CachedAsyncImage(urlString: movie.thumbnail, contentMode: .fill, maxPixelSize: 1080)
+        ZStack(alignment: .bottom) {
+            // 1. Cinematic Full-Bleed Hero Poster
+            Color.black
+                .frame(height: 365)
+                .overlay {
+                    CachedAsyncImage(urlString: movie.thumbnail, contentMode: .fill, maxPixelSize: 1080)
+                }
+                .clipped()
+
+            // 2. Authentic Apple TV Deep Cinematic Scrim
+            LinearGradient(
+                stops: [
+                    .init(color: Color.black.opacity(0.08), location: 0.0),
+                    .init(color: Color.clear, location: 0.34),
+                    .init(color: Color.black.opacity(0.55), location: 0.64),
+                    .init(color: Color.black.opacity(0.92), location: 1.0)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: 365)
+            .allowsHitTesting(false)
+
+            // 3. Centered-Bottom Apple TV Editorial Typography & Signature Actions
+            VStack(spacing: 10) {
+                Text(eyebrowLine)
+                    .font(.caption2.weight(.bold).monospacedDigit())
+                    .tracking(0.8)
+                    .foregroundStyle(Color.white.opacity(0.78))
+                    .lineLimit(1)
+
+                Text(movie.title)
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(Color.white)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .shadow(color: Color.black.opacity(0.45), radius: 6, y: 2)
+
+                if let view = movie.view, !view.isEmpty {
+                    Text("\(view) lượt xem")
+                        .font(.caption)
+                        .foregroundStyle(Color.white.opacity(0.68))
+                        .lineLimit(1)
+                }
+
+                HStack(spacing: 10) {
+                    // Apple TV Signature High-Contrast White Play Pill
+                    Button {
+                        HapticEngine.selection()
+                        onSelect()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "play.fill")
+                                .font(.subheadline.weight(.bold))
+                            Text("Phát")
+                                .font(.subheadline.weight(.bold))
+                        }
+                        .foregroundStyle(Color.black)
+                        .frame(minWidth: 144)
+                        .padding(.horizontal, 22)
+                        .padding(.vertical, 11)
+                        .background(Color.white, in: Capsule())
+                        .contentShape(Capsule())
                     }
-                    .clipped()
+                    .buttonStyle(.plain)
 
-                LinearGradient(
-                    colors: [
-                        Color.black.opacity(0.22),
-                        Color.clear,
-                        Color(uiColor: .secondarySystemGroupedBackground).opacity(0.55),
-                        Color(uiColor: .secondarySystemGroupedBackground)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(height: 205)
-
-                // Lightweight Top Overlay Controls (Zero .glassEffect on scrolling hero cards)
-                HStack(spacing: 8) {
-                    if let code = movie.code, !code.isEmpty {
-                        Text(code)
-                            .font(.caption.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(Color.white)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(Color.black.opacity(0.56), in: Capsule())
-                            .overlay(
-                                Capsule()
-                                    .stroke(Color.white.opacity(0.16), lineWidth: 0.5)
-                            )
-                    }
-
-                    Spacer()
-
+                    // Apple TV Circular Watchlist Toggle (+ / checkmark)
                     Button {
                         withAnimation(.snappy) {
                             _ = store.toggleFavorite(movie)
                         }
                     } label: {
-                        Image(systemName: isFavorite ? "heart.fill" : "heart")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(isFavorite ? AppDesign.heartPink : Color.white)
+                        Image(systemName: isFavorite ? "checkmark" : "plus")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(isFavorite ? store.accentColor : Color.white)
                             .symbolEffect(.bounce, value: isFavorite)
-                            .frame(width: 32, height: 32)
-                            .background(
-                                isFavorite
-                                    ? AppDesign.heartPink.opacity(0.28)
-                                    : Color.black.opacity(0.52),
-                                in: Circle()
-                            )
+                            .frame(width: 42, height: 42)
+                            .background(Color.white.opacity(0.20), in: Circle())
                             .overlay(
                                 Circle()
-                                    .stroke(
-                                        isFavorite ? AppDesign.heartPink.opacity(0.55) : Color.white.opacity(0.18),
-                                        lineWidth: 0.5
-                                    )
+                                    .stroke(Color.white.opacity(0.24), lineWidth: 0.5)
                             )
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
                 }
-                .padding(12)
+                .padding(.top, 4)
             }
-
-            // 2. Clean Apple Surface Details & High-FPS Native Capsule Actions
-            VStack(alignment: .leading, spacing: 10) {
-                Text(metadataLine)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(store.accentColor)
-                    .lineLimit(1)
-
-                Text(movie.title)
-                    .font(.headline)
-                    .foregroundStyle(.primary)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, minHeight: 42, alignment: .topLeading)
-
-                HStack(spacing: 10) {
-                    Button {
-                        HapticEngine.selection()
-                        onSelect()
-                    } label: {
-                        Label("Xem ngay", systemImage: "play.fill")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 3)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.capsule)
-                    .tint(store.accentColor)
-
-                    Button {
-                        HapticEngine.selection()
-                        onSelect()
-                    } label: {
-                        Label("Chi tiết", systemImage: "info.circle")
-                            .font(.subheadline.weight(.medium))
-                            .padding(.vertical, 3)
-                            .padding(.horizontal, 6)
-                    }
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.capsule)
-                }
-            }
-            .padding(.horizontal, 14)
-            .padding(.bottom, 14)
-            .padding(.top, 2)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 20)
         }
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: AppDesign.spotlightCornerRadius, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: AppDesign.spotlightCornerRadius, style: .continuous)
-                .stroke(
-                    colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06),
-                    lineWidth: 0.5
-                )
+                .stroke(Color.white.opacity(0.12), lineWidth: 0.5)
         )
         .contentShape(RoundedRectangle(cornerRadius: AppDesign.spotlightCornerRadius, style: .continuous))
         .onTapGesture {

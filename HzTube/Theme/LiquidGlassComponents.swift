@@ -286,34 +286,30 @@ struct FlowLayout: Layout {
     }
 }
 
-// MARK: - Clean Apple Skeleton Grid
+// MARK: - Clean Apple TV 16:9 Skeleton Grid
 
 struct MovieGridSkeletonView: View {
     var count: Int = 6
     private let columns = [
-        GridItem(.flexible(), spacing: 12),
-        GridItem(.flexible(), spacing: 12)
+        GridItem(.flexible(), spacing: 14),
+        GridItem(.flexible(), spacing: 14)
     ]
 
     var body: some View {
-        LazyVGrid(columns: columns, spacing: 14) {
+        LazyVGrid(columns: columns, spacing: 18) {
             ForEach(0..<count, id: \.self) { _ in
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 7) {
                     Color(uiColor: .tertiarySystemFill)
-                        .aspectRatio(16 / 10, contentMode: .fit)
+                        .aspectRatio(16 / 9, contentMode: .fit)
+                        .clipShape(RoundedRectangle(cornerRadius: AppDesign.cardCornerRadius, style: .continuous))
 
-                    VStack(alignment: .leading, spacing: 6) {
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(Color(uiColor: .tertiarySystemFill))
-                            .frame(height: 12)
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(Color(uiColor: .quaternarySystemFill))
-                            .frame(width: 96, height: 10)
-                    }
-                    .padding(10)
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(Color(uiColor: .tertiarySystemFill))
+                        .frame(height: 12)
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(Color(uiColor: .quaternarySystemFill))
+                        .frame(width: 92, height: 10)
                 }
-                .background(Color(uiColor: .secondarySystemGroupedBackground))
-                .clipShape(RoundedRectangle(cornerRadius: AppDesign.cardCornerRadius, style: .continuous))
             }
         }
         .padding(.horizontal, AppDesign.horizontalPadding)

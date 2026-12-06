@@ -1,0 +1,60 @@
+format_version: "13"
+default_step_lib_source: https://github.com/bitrise-io/bitrise-steplib.git
+project_type: ios
+
+workflows:
+  build_unsigned_ipa:
+    summary: Build unsigned HzTube iOS 26 Swift/SwiftUI IPA
+    steps:
+      - git-clone@8: {}
+      - script@1:
+          title: Generate Xcode project & build HzTube-unsigned.ipa
+          inputs:
+            - content: |-
+                #!/usr/bin/env bash
+                set -euo pipefail
+
+                xcodebuild -version
+                swift --version
+
+                if ! command -v xcodegen >/dev/null 2>&1; then
+                  HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+                fi
+
+                xcodegen generate
+
+                xcodebuild \
+                  -resolvePackageDependencies \
+                  -project HzTube.xcodeproj \
+                  -scheme HzTube \
+                  -clonedSourcePackagesDirPath "$PWD/.spm-cache"
+
+                xcodebuild \
+                  -project HzTube.xcodeproj \
+                  -scheme HzTube \
+                  -configuration Release \
+                  -sdk iphoneos \
+                  -destination "generic/platform=iOS" \
+                  -derivedDataPath "$PWD/build" \
+                  -clonedSourcePackagesDirPath "$PWD/.spm-cache" \
+                  CODE_SIGNING_ALLOWED=NO \
+                  CODE_SIGNING_REQUIRED=NO \
+                  CODE_SIGN_IDENTITY="" \
+                  EXPANDED_CODE_SIGN_IDENTITY="" \
+                  EXPANDED_CODE_SIGN_IDENTITY_NAME="" \
+                  PROVISIONING_PROFILE_SPECIFIER="" \
+                  DEVELOPMENT_TEAM="" \
+                  ENABLE_BITCODE=NO \
+                  build
+
+                APP_PATH=$(find "$PWD/build/Build/Products/Release-iphoneos" -maxdepth 1 -name "*.app" | head -n 1)
+                STAGE_DIR="$PWD/ipa_stage"
+                rm -rf "$STAGE_DIR"
+                mkdir -p "$STAGE_DIR/Payload"
+                cp -R "$APP_PATH" "$STAGE_DIR/Payload/"
+                find "$STAGE_DIR/Payload" -name "_CodeSignature" -type d -exec rm -rf {} +
+
+                OUT_IPA="${BITRISE_DEPLOY_DIR:-$PWD}/HzTube-unsigned.ipa"
+                (cd "$STAGE_DIR" && zip -r -y "$OUT_IPA" Payload)
+                ls -lh "$OUT_IPA"
+      - deploy-to-bitrise-io@2: {}

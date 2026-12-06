@@ -37,9 +37,9 @@ enum AppDesign {
     static let warningYellow = Color(hex: "FFD60A")
     static let dangerRed = Color(hex: "FF453A")
 
-    static let cardCornerRadius: CGFloat = 18
-    static let spotlightCornerRadius: CGFloat = 24
-    static let sectionSpacing: CGFloat = 22
+    static let cardCornerRadius: CGFloat = 12
+    static let spotlightCornerRadius: CGFloat = 22
+    static let sectionSpacing: CGFloat = 24
     static let horizontalPadding: CGFloat = 16
 }
 

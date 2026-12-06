@@ -21,8 +21,8 @@ struct ExploreView: View {
     @State private var shuffleCounter = 0
 
     private let gridColumns = [
-        GridItem(.flexible(), spacing: 12),
-        GridItem(.flexible(), spacing: 12)
+        GridItem(.flexible(), spacing: 14),
+        GridItem(.flexible(), spacing: 14)
     ]
 
     private let popularGenres: [QuickGenreItem] = [
@@ -66,7 +66,7 @@ struct ExploreView: View {
                         VStack(spacing: 18) {
                             RoundedRectangle(cornerRadius: AppDesign.spotlightCornerRadius, style: .continuous)
                                 .fill(Color(uiColor: .secondarySystemGroupedBackground))
-                                .frame(height: 318)
+                                .frame(height: 365)
                                 .padding(.horizontal, AppDesign.horizontalPadding)
                                 .redacted(reason: .placeholder)
 
@@ -93,7 +93,7 @@ struct ExploreView: View {
                                     subtitle: "Làm mới ngẫu nhiên"
                                 )
 
-                                LazyVGrid(columns: gridColumns, spacing: 14) {
+                                LazyVGrid(columns: gridColumns, spacing: 18) {
                                     ForEach(gridMovies) { movie in
                                         let tid = "explore-grid-\(movie.url)"
                                         MovieCardView(
