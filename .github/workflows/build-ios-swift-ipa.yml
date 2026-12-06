@@ -173,7 +173,7 @@ jobs:
           TAG="swift-latest"
           IPA="HzTube-unsigned.ipa"
           SHORT_SHA="${GITHUB_SHA::7}"
-          NOTES="Build mới nhất từ commit \`${SHORT_SHA}\` (100% Swift/SwiftUI iOS 26 Liquid Glass)."
+          NOTES="Build mới nhất từ commit \`${SHORT_SHA}\` (100% Swift/SwiftUI iOS 26 · Apple TV Player · Bitrise M6)."
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$IPA" --clobber
