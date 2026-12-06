@@ -21,6 +21,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-ios-swift-ipa:
     name: Build Pure Swift iOS 26 IPA (arm64 · Bitrise M6)
