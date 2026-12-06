@@ -45,18 +45,16 @@ struct SettingsView: View {
                     } label: {
                         HStack(spacing: 14) {
                             ZStack(alignment: .bottomTrailing) {
-                                Image(systemName: "play.tv.fill")
-                                    .font(.system(size: 24, weight: .semibold))
-                                    .foregroundStyle(Color.white)
-                                    .frame(width: 56, height: 56)
-                                    .background(
-                                        LinearGradient(
-                                            colors: [store.theme.primary, store.theme.secondary],
-                                            startPoint: .topLeading,
-                                            endPoint: .bottomTrailing
-                                        ),
-                                        in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                Image("HzTubeLogo")
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: 58, height: 58)
+                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                            .stroke(Color.white.opacity(0.16), lineWidth: 0.5)
                                     )
+                                    .shadow(color: store.accentColor.opacity(0.25), radius: 8, y: 3)
 
                                 Circle()
                                     .fill(serverDotColor)

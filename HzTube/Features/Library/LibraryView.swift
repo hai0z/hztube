@@ -282,8 +282,13 @@ struct LibraryView: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, minHeight: 102, alignment: .leading)
-            .background(selected ? tint : Color(uiColor: .secondarySystemGroupedBackground))
+            .background(
+                selected
+                    ? AnyShapeStyle(tint.gradient)
+                    : AnyShapeStyle(Color(uiColor: .secondarySystemGroupedBackground))
+            )
             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .shadow(color: selected ? tint.opacity(0.28) : Color.clear, radius: 10, y: 4)
         }
         .buttonStyle(.plain)
     }
@@ -326,8 +331,13 @@ struct LibraryView: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, minHeight: 102, alignment: .leading)
-            .background(active ? AppDesign.incognitoPurple : Color(uiColor: .secondarySystemGroupedBackground))
+            .background(
+                active
+                    ? AnyShapeStyle(AppDesign.incognitoPurple.gradient)
+                    : AnyShapeStyle(Color(uiColor: .secondarySystemGroupedBackground))
+            )
             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .shadow(color: active ? AppDesign.incognitoPurple.opacity(0.28) : Color.clear, radius: 10, y: 4)
         }
         .buttonStyle(.plain)
     }

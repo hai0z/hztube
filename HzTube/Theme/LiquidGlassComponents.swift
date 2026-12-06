@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: - Pure Apple System Canvas (OLED Pitch Black in Dark Mode / Crisp White in Light Mode)
+// MARK: - Subtle Cinema Spotlight Canvas (Apple TV+ Atmospheric Top Glow, GPU-Cached 120Hz)
 
 enum AppSurfaceStyle {
     case media
@@ -10,16 +10,30 @@ enum AppSurfaceStyle {
 struct CinemaAmbientBackground: View {
     let theme: CinemaTheme
     var style: AppSurfaceStyle = .media
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        Group {
-            switch style {
-            case .media:
-                Color(uiColor: .systemBackground)
-            case .grouped:
-                Color(uiColor: .systemGroupedBackground)
-            }
+        let base = style == .media
+            ? Color(uiColor: .systemBackground)
+            : Color(uiColor: .systemGroupedBackground)
+        let isDark = colorScheme == .dark
+
+        ZStack(alignment: .top) {
+            base
+
+            RadialGradient(
+                colors: [
+                    theme.primary.opacity(isDark ? 0.24 : 0.11),
+                    theme.secondary.opacity(isDark ? 0.08 : 0.04),
+                    Color.clear
+                ],
+                center: UnitPoint(x: 0.5, y: -0.05),
+                startRadius: 10,
+                endRadius: 340
+            )
+            .frame(height: 360)
         }
+        .drawingGroup(opaque: true)
         .ignoresSafeArea()
     }
 }

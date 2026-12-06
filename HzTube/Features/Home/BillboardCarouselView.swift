@@ -16,14 +16,14 @@ struct BillboardCarouselView: View {
         if movies.isEmpty {
             EmptyView()
         } else {
-            VStack(spacing: 10) {
+            VStack(spacing: 12) {
                 ScrollView(.horizontal) {
-                    LazyHStack(spacing: 12) {
+                    LazyHStack(spacing: 14) {
                         ForEach(movies) { movie in
                             let transitionID = "\(sectionPrefix)-spotlight-\(movie.url)"
                             let destination = MovieDestination(movie: movie, transitionID: transitionID)
 
-                            AppleEditorialHeroCard(
+                            CinemaPremiereHeroCard(
                                 movie: movie,
                                 tagLabel: tagLabel,
                                 destination: destination,
@@ -46,7 +46,7 @@ struct BillboardCarouselView: View {
                     }
                 }
 
-                // Minimal Apple Page Indicators
+                // Sleek Animated Capsule + Dot Page Indicator
                 if movies.count > 1 {
                     HStack(spacing: 6) {
                         ForEach(movies) { movie in
@@ -58,9 +58,10 @@ struct BillboardCarouselView: View {
                                     activeMovieID = movie.id
                                 }
                             } label: {
-                                Circle()
-                                    .fill(isActive ? Color.primary : Color.secondary.opacity(0.28))
-                                    .frame(width: 6, height: 6)
+                                Capsule()
+                                    .fill(isActive ? store.accentColor : Color.secondary.opacity(0.32))
+                                    .frame(width: isActive ? 20 : 6, height: 6)
+                                    .animation(.snappy, value: isActive)
                             }
                             .buttonStyle(.plain)
                             .padding(.vertical, 2)
@@ -98,9 +99,10 @@ struct BillboardCarouselView: View {
     }
 }
 
-// MARK: - Apple Native 16:9 Editorial Hero Card (Natural Aspect Ratio, Sharp Artwork, Zero Crop)
+// MARK: - Apple TV+ Dynamic Color-Matched Premiere Hero Card
+// Keeps the full 16:9 artwork sharp & uncropped while bleeding into a color-matched blurred cinema backdrop!
 
-private struct AppleEditorialHeroCard: View {
+private struct CinemaPremiereHeroCard: View {
     let movie: Movie
     let tagLabel: String
     let destination: MovieDestination
@@ -108,103 +110,185 @@ private struct AppleEditorialHeroCard: View {
     let onSelect: () -> Void
 
     @Environment(AppStore.self) private var store
-    @Environment(\.colorScheme) private var colorScheme
 
     private var isFavorite: Bool {
         store.isFavorite(movie.url)
     }
 
-    private var metadataLine: String {
-        var parts: [String] = []
-        if let code = movie.code, !code.isEmpty {
-            parts.append(code.uppercased())
-        }
-        parts.append(movie.resolutionTag)
-        if movie.isVietsub { parts.append("Vietsub") }
-        if let view = movie.view, !view.isEmpty {
-            parts.append("\(view) lượt xem")
-        }
-        return parts.joined(separator: " · ")
-    }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // 1. Pristine Natural 16:9 Landscape Artwork (zero cropped faces, razor sharp)
-            Color(uiColor: .tertiarySystemFill)
-                .aspectRatio(16 / 9, contentMode: .fit)
+        ZStack(alignment: .bottom) {
+            // 1. Dynamic Color-Matched Blurred Cinema Stage (uses tiny 120px texture = ultra-fast 120Hz GPU)
+            Color.black
                 .overlay {
-                    CachedAsyncImage(urlString: movie.thumbnail, contentMode: .fill, maxPixelSize: 1080)
+                    CachedAsyncImage(urlString: movie.thumbnail, contentMode: .fill, maxPixelSize: 120)
+                        .blur(radius: 28)
+                        .scaleEffect(1.28)
+                        .saturation(1.35)
                 }
-                .clipped()
+                .overlay(
+                    LinearGradient(
+                        stops: [
+                            .init(color: Color.black.opacity(0.20), location: 0.0),
+                            .init(color: Color.black.opacity(0.55), location: 0.55),
+                            .init(color: Color.black.opacity(0.88), location: 1.0)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+                .allowsHitTesting(false)
 
-            // 2. Clean Apple Editorial Footer (SF Pro Hierarchy + Native Capsule Actions)
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) {
-                    Text(tagLabel.uppercased())
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(store.accentColor)
-
-                    if !metadataLine.isEmpty {
-                        Text("· \(metadataLine)")
-                            .font(.caption2.weight(.medium).monospacedDigit())
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                }
-
-                Text(movie.title)
-                    .font(.headline)
-                    .foregroundStyle(.primary)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, minHeight: 40, alignment: .topLeading)
-
-                HStack(spacing: 10) {
-                    Button {
-                        HapticEngine.selection()
-                        onSelect()
-                    } label: {
-                        Label("Xem ngay", systemImage: "play.fill")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 3)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.capsule)
-                    .tint(store.accentColor)
-
-                    Button {
-                        withAnimation(.snappy) {
-                            _ = store.toggleFavorite(movie)
+            // 2. Sharp Uncropped 16:9 Artwork seamlessly melting into the Color-Matched Backdrop
+            VStack(spacing: 0) {
+                ZStack(alignment: .topLeading) {
+                    Color.clear
+                        .aspectRatio(16 / 9, contentMode: .fit)
+                        .overlay {
+                            CachedAsyncImage(urlString: movie.thumbnail, contentMode: .fill, maxPixelSize: 1080)
                         }
-                    } label: {
-                        Image(systemName: isFavorite ? "checkmark" : "plus")
-                            .font(.subheadline.weight(.semibold))
-                            .symbolEffect(.bounce, value: isFavorite)
-                            .frame(width: 24, height: 24)
+                        .clipped()
+                        .mask(
+                            LinearGradient(
+                                stops: [
+                                    .init(color: Color.white, location: 0.0),
+                                    .init(color: Color.white, location: 0.72),
+                                    .init(color: Color.clear, location: 1.0)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+
+                    // Minimal Cinema Quality & Category Tag Floating Top-Left
+                    HStack(spacing: 6) {
+                        Text(tagLabel.uppercased())
+                            .font(.system(size: 10, weight: .heavy))
+                            .tracking(0.6)
+                            .foregroundStyle(Color.white)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(store.accentColor.gradient, in: Capsule())
+
+                        if movie.isVietsub {
+                            Text("VIETSUB")
+                                .font(.system(size: 9.5, weight: .bold))
+                                .foregroundStyle(Color.white)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(Color.black.opacity(0.54), in: Capsule())
+                                .overlay(
+                                    Capsule()
+                                        .stroke(Color.white.opacity(0.22), lineWidth: 0.5)
+                                )
+                        }
+
+                        Spacer()
+
+                        Text(movie.resolutionTag)
+                            .font(.system(size: 9.5, weight: .heavy).monospacedDigit())
+                            .foregroundStyle(Color.white)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3.5)
+                            .background(Color.black.opacity(0.54), in: Capsule())
+                            .overlay(
+                                Capsule()
+                                    .stroke(Color.white.opacity(0.22), lineWidth: 0.5)
+                            )
                     }
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.circle)
-                    .tint(isFavorite ? store.accentColor : Color.primary)
+                    .padding(12)
+                    .allowsHitTesting(false)
                 }
-                .padding(.top, 2)
+
+                // 3. Editorial Title & Apple TV+ Signature White Action Bar
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 6) {
+                        if let code = movie.code, !code.isEmpty {
+                            Text(code.uppercased())
+                                .font(.caption2.weight(.bold).monospacedDigit())
+                                .foregroundStyle(store.theme.secondary)
+                        }
+                        if let view = movie.view, !view.isEmpty {
+                            HStack(spacing: 3) {
+                                Image(systemName: "eye.fill")
+                                    .font(.system(size: 9))
+                                Text(view)
+                                    .font(.caption2.weight(.medium))
+                            }
+                            .foregroundStyle(Color.white.opacity(0.72))
+                        }
+                    }
+
+                    Text(movie.title)
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(Color.white)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .shadow(color: Color.black.opacity(0.4), radius: 4, y: 1)
+                        .frame(maxWidth: .infinity, minHeight: 42, alignment: .topLeading)
+
+                    HStack(spacing: 10) {
+                        // Apple TV+ Signature High-Contrast White Play Pill
+                        Button {
+                            HapticEngine.selection()
+                            onSelect()
+                        } label: {
+                            HStack(spacing: 7) {
+                                Image(systemName: "play.fill")
+                                    .font(.subheadline.weight(.bold))
+                                Text("Xem ngay")
+                                    .font(.subheadline.weight(.bold))
+                            }
+                            .foregroundStyle(Color.black)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 11)
+                            .background(Color.white, in: Capsule())
+                            .shadow(color: Color.black.opacity(0.25), radius: 8, y: 3)
+                            .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+
+                        // Sleek Translucent Watchlist Toggle
+                        Button {
+                            withAnimation(.snappy) {
+                                _ = store.toggleFavorite(movie)
+                            }
+                        } label: {
+                            Image(systemName: isFavorite ? "checkmark" : "plus")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(isFavorite ? store.accentColor : Color.white)
+                                .symbolEffect(.bounce, value: isFavorite)
+                                .frame(width: 42, height: 42)
+                                .background(
+                                    isFavorite ? Color.white : Color.white.opacity(0.18),
+                                    in: Circle()
+                                )
+                                .overlay(
+                                    Circle()
+                                        .stroke(Color.white.opacity(0.28), lineWidth: 0.6)
+                                )
+                                .contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 16)
+                .padding(.top, -10)
             }
-            .padding(14)
         }
-        .background(Color(uiColor: .secondarySystemBackground))
         .clipShape(RoundedRectangle(cornerRadius: AppDesign.spotlightCornerRadius, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: AppDesign.spotlightCornerRadius, style: .continuous)
                 .stroke(
-                    colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06),
-                    lineWidth: 0.5
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.30), Color.white.opacity(0.06)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 0.75
                 )
         )
-        .shadow(
-            color: Color.black.opacity(colorScheme == .dark ? 0.28 : 0.08),
-            radius: 12,
-            y: 5
-        )
+        .shadow(color: Color.black.opacity(0.32), radius: 16, y: 8)
         .contentShape(RoundedRectangle(cornerRadius: AppDesign.spotlightCornerRadius, style: .continuous))
         .onTapGesture {
             HapticEngine.selection()

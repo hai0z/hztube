@@ -26,9 +26,10 @@ struct ExploreView: View {
     ]
 
     private let popularGenres: [QuickGenreItem] = [
-        QuickGenreItem(id: "uncensored", name: "Không che", subtitle: "Uncensored", symbol: "flame.fill", color: Color(hex: "FF375F")),
-        QuickGenreItem(id: "censored", name: "Censored", subtitle: "Phổ biến", symbol: "checkmark.shield.fill", color: Color(hex: "0A84FF")),
-        QuickGenreItem(id: "beauty", name: "Beauty", subtitle: "Gái xinh", symbol: "heart.fill", color: Color(hex: "FF9F0A"))
+        QuickGenreItem(id: "uncensored", name: "Không che", subtitle: "Uncensored", symbol: "flame.fill", color: Color(hex: "FF2D55")),
+        QuickGenreItem(id: "vietsub", name: "Vietsub", subtitle: "Phụ đề Việt", symbol: "captions.bubble.fill", color: Color(hex: "FF9F0A")),
+        QuickGenreItem(id: "4k", name: "4K Ultra", subtitle: "Siêu sắc nét", symbol: "sparkles.tv.fill", color: Color(hex: "0A84FF")),
+        QuickGenreItem(id: "beauty", name: "Beauty", subtitle: "Tuyển chọn", symbol: "heart.fill", color: Color(hex: "AF52DE"))
     ]
 
     private let fallbackActors = [
@@ -157,38 +158,58 @@ struct ExploreView: View {
         }
     }
 
-    // MARK: - Apple Home Style Genre Tiles (No cluttered glass-on-glass)
+    // MARK: - Apple Music Browse-Style 2x2 Vivid Gradient Genre Cards
 
     private var quickGenreSection: some View {
-        HStack(spacing: 10) {
+        let cols = [
+            GridItem(.flexible(), spacing: 11),
+            GridItem(.flexible(), spacing: 11)
+        ]
+
+        return LazyVGrid(columns: cols, spacing: 11) {
             ForEach(popularGenres) { genre in
                 Button {
                     HapticEngine.selection()
-                    store.openSearch(with: genre.name)
+                    store.openSearch(with: genre.id == "4k" ? "4K" : genre.name)
                 } label: {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Image(systemName: genre.symbol)
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(Color.white)
-                            .frame(width: 32, height: 32)
-                            .background(genre.color.gradient, in: Circle())
+                    ZStack(alignment: .bottomTrailing) {
+                        LinearGradient(
+                            colors: [genre.color, genre.color.opacity(0.68)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
 
-                        VStack(alignment: .leading, spacing: 1) {
+                        // Watermark Apple Music Browse SF Symbol
+                        Image(systemName: genre.symbol)
+                            .font(.system(size: 46, weight: .bold))
+                            .foregroundStyle(Color.white.opacity(0.20))
+                            .rotationEffect(.degrees(-12))
+                            .offset(x: 8, y: 10)
+                            .allowsHitTesting(false)
+
+                        VStack(alignment: .leading, spacing: 2) {
                             Text(genre.name)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.primary)
+                                .font(.headline.weight(.bold))
+                                .foregroundStyle(Color.white)
                                 .lineLimit(1)
 
                             Text(genre.subtitle)
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(Color.white.opacity(0.82))
                                 .lineLimit(1)
+
+                            Spacer(minLength: 0)
                         }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .padding(14)
                     }
-                    .padding(12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(uiColor: .secondarySystemBackground))
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .frame(height: 86)
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .stroke(Color.white.opacity(0.22), lineWidth: 0.6)
+                    )
+                    .shadow(color: genre.color.opacity(0.28), radius: 10, y: 4)
                 }
                 .buttonStyle(CardPressButtonStyle())
             }

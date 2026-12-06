@@ -177,11 +177,18 @@ struct HomeView: View {
                         Text(category.label)
                             .font(.subheadline.weight(isSelected ? .semibold : .medium))
                             .foregroundStyle(isSelected ? Color.white : Color.primary)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 7)
+                            .padding(.horizontal, 15)
+                            .padding(.vertical, 8)
                             .background(
-                                isSelected ? store.accentColor : Color(uiColor: .tertiarySystemFill),
+                                isSelected
+                                    ? AnyShapeStyle(store.accentColor.gradient)
+                                    : AnyShapeStyle(Color(uiColor: .secondarySystemFill)),
                                 in: Capsule()
+                            )
+                            .shadow(
+                                color: isSelected ? store.accentColor.opacity(0.32) : Color.clear,
+                                radius: 8,
+                                y: 3
                             )
                             .contentShape(Capsule())
                     }
@@ -391,7 +398,7 @@ private struct ContinueWatchingCardView: View {
                                 .background(Color.black.opacity(0.54), in: Circle())
                                 .overlay(
                                     Circle()
-                                        .stroke(Color.white.opacity(0.18), lineWidth: 0.5)
+                                        .stroke(Color.white.opacity(0.20), lineWidth: 0.5)
                                 )
                                 .contentShape(Circle())
                         }
@@ -401,14 +408,20 @@ private struct ContinueWatchingCardView: View {
                     Spacer()
 
                     HStack(spacing: 5) {
-                        Image(systemName: "play.fill")
-                            .font(.system(size: 9.5, weight: .bold))
-                        Text(item.remainingText)
-                            .font(.caption2.weight(.semibold))
+                        HStack(spacing: 4) {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 8.5, weight: .bold))
+                            Text(item.remainingText)
+                                .font(.system(size: 10, weight: .bold))
+                        }
+                        .foregroundStyle(Color.white)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3.5)
+                        .background(Color.black.opacity(0.62), in: Capsule())
+
                         Spacer()
                     }
-                    .foregroundStyle(Color.white.opacity(0.92))
-                    .padding(.bottom, 5)
+                    .padding(.bottom, 6)
                     .allowsHitTesting(false)
                 }
                 .padding(.horizontal, 9)
@@ -417,7 +430,7 @@ private struct ContinueWatchingCardView: View {
 
                 VStack {
                     Spacer()
-                    LightweightProgressBar(progress: item.clampedProgress, tint: Color.white, height: 3)
+                    LightweightProgressBar(progress: item.clampedProgress, tint: store.accentColor, height: 3)
                 }
             }
             .frame(width: 246, height: 138)
