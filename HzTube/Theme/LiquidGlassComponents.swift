@@ -1,41 +1,25 @@
 import SwiftUI
 
-// MARK: - Metal-Cached Ambient MeshGradient Background (120Hz Scroll, Dark & Light Adaptive)
+// MARK: - Pure Apple System Canvas (OLED Pitch Black in Dark Mode / Crisp White in Light Mode)
+
+enum AppSurfaceStyle {
+    case media
+    case grouped
+}
 
 struct CinemaAmbientBackground: View {
     let theme: CinemaTheme
-    @Environment(\.colorScheme) private var colorScheme
+    var style: AppSurfaceStyle = .media
 
     var body: some View {
-        let base = Color(uiColor: .systemGroupedBackground)
-        let isDark = colorScheme == .dark
-
-        ZStack(alignment: .top) {
-            base
-
-            MeshGradient(
-                width: 3,
-                height: 3,
-                points: [
-                    SIMD2<Float>(0.0, 0.0), SIMD2<Float>(0.5, 0.0), SIMD2<Float>(1.0, 0.0),
-                    SIMD2<Float>(0.0, 0.34), SIMD2<Float>(0.56, 0.28), SIMD2<Float>(1.0, 0.38),
-                    SIMD2<Float>(0.0, 1.0), SIMD2<Float>(0.5, 1.0), SIMD2<Float>(1.0, 1.0)
-                ],
-                colors: isDark
-                    ? [
-                        theme.primary.opacity(0.32), theme.secondary.opacity(0.18), theme.bg.opacity(0.95),
-                        theme.bgDeep.opacity(0.72), theme.primary.opacity(0.14), theme.secondary.opacity(0.09),
-                        base, base, base
-                    ]
-                    : [
-                        theme.primary.opacity(0.16), theme.secondary.opacity(0.10), base,
-                        base, theme.primary.opacity(0.06), theme.secondary.opacity(0.04),
-                        base, base, base
-                    ],
-                smoothsColors: true
-            )
+        Group {
+            switch style {
+            case .media:
+                Color(uiColor: .systemBackground)
+            case .grouped:
+                Color(uiColor: .systemGroupedBackground)
+            }
         }
-        .drawingGroup(opaque: true)
         .ignoresSafeArea()
     }
 }

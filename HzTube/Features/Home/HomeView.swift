@@ -56,17 +56,24 @@ struct HomeView: View {
 
                         // 3. Continue Watching Shelf
                         if !store.continueWatching.isEmpty {
+                            Divider()
+                                .padding(.leading, AppDesign.horizontalPadding)
                             continueWatchingShelf
                         }
 
                         // 4. Top Trending Shelf
                         if !trendingMovies.isEmpty {
+                            Divider()
+                                .padding(.leading, AppDesign.horizontalPadding)
                             trendingShelf
                         }
 
                         // 5. Main 2-Column Category Grid
                         if !gridMovies.isEmpty {
-                            VStack(alignment: .leading, spacing: 12) {
+                            Divider()
+                                .padding(.leading, AppDesign.horizontalPadding)
+
+                            VStack(alignment: .leading, spacing: 14) {
                                 SectionHeaderView(
                                     title: selectedCategory.label,
                                     subtitle: "Trang \(currentPage) / \(max(totalPages, 1))"
@@ -115,17 +122,7 @@ struct HomeView: View {
             .navigationTitle("HzTube")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Menu {
-                        Picker("Danh mục", selection: $selectedCategory) {
-                            ForEach(SiteCategory.allCategories) { cat in
-                                Label(cat.label, systemImage: cat.symbolName).tag(cat)
-                            }
-                        }
-                    } label: {
-                        Image(systemName: selectedCategory.slug == "video" ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
-                    }
-
+                ToolbarItem(placement: .topBarTrailing) {
                     IncognitoToolbarButton()
                 }
             }
@@ -162,7 +159,7 @@ struct HomeView: View {
         }
     }
 
-    // MARK: - Clean Apple Category Pills
+    // MARK: - Minimal Apple Borderless Category Strip
 
     private var categoryPillBar: some View {
         ScrollView(.horizontal) {
@@ -177,28 +174,16 @@ struct HomeView: View {
                             currentPage = 1
                         }
                     } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: category.symbolName)
-                                .font(.caption.weight(.semibold))
-                            Text(category.label)
-                                .font(.subheadline.weight(isSelected ? .semibold : .medium))
-                        }
-                        .foregroundStyle(isSelected ? Color.white : Color.primary)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(
-                            isSelected ? store.accentColor : Color(uiColor: .secondarySystemGroupedBackground),
-                            in: Capsule()
-                        )
-                        .overlay(
-                            Capsule()
-                                .stroke(
-                                    isSelected
-                                        ? Color.clear
-                                        : (colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06)),
-                                    lineWidth: 0.5
-                                )
-                        )
+                        Text(category.label)
+                            .font(.subheadline.weight(isSelected ? .semibold : .medium))
+                            .foregroundStyle(isSelected ? Color.white : Color.primary)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 7)
+                            .background(
+                                isSelected ? store.accentColor : Color(uiColor: .tertiarySystemFill),
+                                in: Capsule()
+                            )
+                            .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
                 }
@@ -288,8 +273,8 @@ struct HomeView: View {
     private var loadingStateView: some View {
         VStack(spacing: 18) {
             RoundedRectangle(cornerRadius: AppDesign.spotlightCornerRadius, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemGroupedBackground))
-                .frame(height: 365)
+                .fill(Color(uiColor: .secondarySystemBackground))
+                .frame(height: 300)
                 .padding(.horizontal, AppDesign.horizontalPadding)
                 .redacted(reason: .placeholder)
 

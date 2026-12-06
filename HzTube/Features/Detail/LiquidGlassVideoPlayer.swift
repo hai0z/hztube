@@ -12,7 +12,9 @@ final class VideoPlayerController: NSObject {
     nonisolated(unsafe) let player: AVPlayer = {
         let p = AVPlayer()
         p.automaticallyWaitsToMinimizeStalling = true
-        p.allowsExternalPlayback = true
+        p.isMuted = true
+        p.allowsExternalPlayback = false
+        p.usesExternalPlaybackWhileExternalScreenIsActive = false
         return p
     }()
 
@@ -113,7 +115,8 @@ final class VideoPlayerController: NSObject {
         origin: String,
         title: String? = nil,
         subtitle: String? = nil,
-        resumeTime: Double? = nil
+        resumeTime: Double? = nil,
+        preserveMuteState: Bool = false
     ) {
         lastStreamRequest = (url: urlString, referer: referer, origin: origin, title: title, subtitle: subtitle)
 
@@ -186,6 +189,11 @@ final class VideoPlayerController: NSObject {
             }
         }
 
+        player.allowsExternalPlayback = false
+        player.usesExternalPlaybackWhileExternalScreenIsActive = false
+        if !preserveMuteState {
+            player.isMuted = true
+        }
         player.replaceCurrentItem(with: item)
         player.play()
     }
@@ -200,7 +208,8 @@ final class VideoPlayerController: NSObject {
             origin: req.origin,
             title: req.title,
             subtitle: req.subtitle,
-            resumeTime: resume
+            resumeTime: resume,
+            preserveMuteState: true
         )
     }
 

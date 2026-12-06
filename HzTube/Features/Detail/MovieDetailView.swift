@@ -234,16 +234,19 @@ struct MovieDetailView: View {
 
         // Synopsis
         if !detail.fullDescription.isEmpty {
+            Divider()
             synopsisSection(detail)
         }
 
         // Cast & Tags
         if !detail.tags.isEmpty {
+            Divider()
             tagsSection(detail.tags)
         }
 
         // Related Titles (Apple TV "Related" Shelf)
         if !detail.related.isEmpty {
+            Divider()
             relatedSection(detail.related)
         }
     }
@@ -371,35 +374,23 @@ struct MovieDetailView: View {
                 .font(.headline)
                 .foregroundStyle(.primary)
 
-            VStack(alignment: .leading, spacing: 8) {
-                Text(detail.fullDescription)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineSpacing(3.5)
-                    .lineLimit(isDescriptionExpanded ? nil : 4)
+            Text(detail.fullDescription)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .lineSpacing(3.5)
+                .lineLimit(isDescriptionExpanded ? nil : 4)
 
-                if detail.fullDescription.count > 160 {
-                    Button(isDescriptionExpanded ? "Thu gọn" : "Thêm") {
-                        withAnimation(.snappy) {
-                            isDescriptionExpanded.toggle()
-                        }
+            if detail.fullDescription.count > 160 {
+                Button(isDescriptionExpanded ? "Thu gọn" : "Thêm") {
+                    withAnimation(.snappy) {
+                        isDescriptionExpanded.toggle()
                     }
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(store.accentColor)
                 }
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(store.accentColor)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
-            .background(Color(uiColor: .secondarySystemGroupedBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(
-                        colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06),
-                        lineWidth: 0.5
-                    )
-            )
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func tagsSection(_ tags: [NamedLink]) -> some View {
@@ -414,24 +405,13 @@ struct MovieDetailView: View {
                             HapticEngine.selection()
                             onSelectTag(TagDestination(name: tag.name, slug: tag.name))
                         } label: {
-                            HStack(spacing: 3) {
-                                Text("#")
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(store.accentColor)
-                                Text(tag.name)
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(.primary)
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
-                            .overlay(
-                                Capsule()
-                                    .stroke(
-                                        colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06),
-                                        lineWidth: 0.5
-                                    )
-                            )
+                            Text(tag.name)
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(.primary)
+                                .padding(.horizontal, 13)
+                                .padding(.vertical, 7)
+                                .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
+                                .contentShape(Capsule())
                         }
                         .buttonStyle(.plain)
                     }
@@ -518,7 +498,8 @@ struct MovieDetailView: View {
             origin: origin,
             title: detail?.title ?? movie.title,
             subtitle: detail?.code ?? movie.code,
-            resumeTime: resumeAt
+            resumeTime: resumeAt,
+            preserveMuteState: true
         )
         store.showToast("Đã chuyển sang \(variant.displayLabel)", icon: "sparkles.tv", tone: .accent)
     }

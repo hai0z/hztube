@@ -19,15 +19,15 @@ struct MovieCardView: View {
         store.watchProgress(for: movie.url)
     }
 
-    private var metadataLine: String {
+    private var subtitleLine: String {
         var parts: [String] = []
         if let code = movie.code, !code.isEmpty {
             parts.append(code)
         }
         if movie.isVietsub {
             parts.append("Vietsub")
-        } else {
-            parts.append(movie.resolutionTag)
+        } else if let ribbon = movie.ribbon, !ribbon.isEmpty {
+            parts.append(ribbon)
         }
         if let view = movie.view, !view.isEmpty {
             parts.append(view)
@@ -48,7 +48,7 @@ struct MovieCardView: View {
                 HapticEngine.selection()
                 onOpen?(destination)
             } label: {
-                Label("Phát ngay", systemImage: "play.fill")
+                Label("Xem ngay", systemImage: "play.fill")
             }
 
             Button {
@@ -74,83 +74,21 @@ struct MovieCardView: View {
         }
     }
 
-    // MARK: - Authentic Apple TV Frameless 16:9 Widescreen Media Tile
+    // MARK: - Museum-Clean Apple 16:9 Media Tile (Zero Clutter Over Artwork)
 
     private var cardContent: some View {
         VStack(alignment: .leading, spacing: 7) {
-            // 1. Clean 16:9 Widescreen Poster (Zero .glassEffect for locked 120Hz scrolling)
-            ZStack {
-                Color(uiColor: .secondarySystemFill)
+            // 1. 100% Unobstructed Crisp 16:9 Artwork
+            ZStack(alignment: .bottom) {
+                Color(uiColor: .tertiarySystemFill)
                     .aspectRatio(16 / 9, contentMode: .fit)
                     .overlay {
                         CachedAsyncImage(urlString: movie.thumbnail, contentMode: .fill, maxPixelSize: 480)
                     }
                     .clipped()
 
-                // Subtle edge vignette only at bottom for progress bar / ribbon readability
-                LinearGradient(
-                    colors: [Color.clear, Color.black.opacity(0.45)],
-                    startPoint: .center,
-                    endPoint: .bottom
-                )
-                .allowsHitTesting(false)
-
-                // Minimal Top-Right Watchlist Toggle & Bottom-Left Ribbon
-                VStack {
-                    HStack {
-                        Spacer(minLength: 4)
-
-                        Button {
-                            withAnimation(.snappy) {
-                                _ = store.toggleFavorite(movie)
-                            }
-                        } label: {
-                            Image(systemName: isFavorite ? "heart.fill" : "heart")
-                                .font(.system(size: 10.5, weight: .semibold))
-                                .foregroundStyle(isFavorite ? AppDesign.heartPink : Color.white.opacity(0.92))
-                                .symbolEffect(.bounce, value: isFavorite)
-                                .frame(width: 26, height: 26)
-                                .background(
-                                    isFavorite
-                                        ? AppDesign.heartPink.opacity(0.28)
-                                        : Color.black.opacity(0.46),
-                                    in: Circle()
-                                )
-                                .overlay(
-                                    Circle()
-                                        .stroke(
-                                            isFavorite ? AppDesign.heartPink.opacity(0.55) : Color.white.opacity(0.18),
-                                            lineWidth: 0.5
-                                        )
-                                )
-                                .contentShape(Circle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    Spacer()
-
-                    if let ribbon = movie.ribbon, !ribbon.isEmpty {
-                        HStack {
-                            Text(ribbon)
-                                .font(.system(size: 9, weight: .bold))
-                                .foregroundStyle(Color.white)
-                                .lineLimit(1)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(Color.black.opacity(0.62), in: Capsule())
-                            Spacer()
-                        }
-                    }
-                }
-                .padding(7)
-
-                // Watch Progress Bar (Zero-overhead GPU bar)
                 if let progress = watchProgress {
-                    VStack {
-                        Spacer()
-                        LightweightProgressBar(progress: progress.clampedProgress, tint: store.accentColor)
-                    }
+                    LightweightProgressBar(progress: progress.clampedProgress, tint: store.accentColor)
                 }
             }
             .aspectRatio(16 / 9, contentMode: .fit)
@@ -158,44 +96,51 @@ struct MovieCardView: View {
             .overlay(
                 RoundedRectangle(cornerRadius: AppDesign.cardCornerRadius, style: .continuous)
                     .stroke(
-                        colorScheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.08),
+                        colorScheme == .dark ? Color.white.opacity(0.09) : Color.black.opacity(0.07),
                         lineWidth: 0.5
                     )
             )
 
-            // 2. Apple TV Frameless Editorial Title & Metadata (with Optional Top Chart Rank)
+            // 2. Clean Apple SF Pro Typography Below Artwork
             HStack(alignment: .top, spacing: 8) {
                 if let rank {
                     Text("\(rank)")
-                        .font(.system(size: 28, weight: .heavy, design: .rounded).monospacedDigit())
-                        .foregroundStyle(.secondary.opacity(0.75))
+                        .font(.system(size: 26, weight: .bold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .fixedSize()
                 }
 
                 VStack(alignment: .leading, spacing: 2.5) {
                     Text(movie.title)
-                        .font(.subheadline.weight(.medium))
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
 
-                    if !metadataLine.isEmpty {
-                        Text(metadataLine)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                    HStack(spacing: 4) {
+                        if isFavorite {
+                            Image(systemName: "heart.fill")
+                                .font(.system(size: 8.5, weight: .semibold))
+                                .foregroundStyle(AppDesign.heartPink)
+                        }
+                        if !subtitleLine.isEmpty {
+                            Text(subtitleLine)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             }
-            .padding(.horizontal, 2)
+            .padding(.horizontal, 1)
         }
         .frame(width: fixedWidth)
     }
 }
 
-// MARK: - Subtle Apple TV Card Press
+// MARK: - Subtle Apple Card Press
 
 struct CardPressButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {

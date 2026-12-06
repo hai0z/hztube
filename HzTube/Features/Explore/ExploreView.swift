@@ -65,8 +65,8 @@ struct ExploreView: View {
                     if isLoading && movies.isEmpty {
                         VStack(spacing: 18) {
                             RoundedRectangle(cornerRadius: AppDesign.spotlightCornerRadius, style: .continuous)
-                                .fill(Color(uiColor: .secondarySystemGroupedBackground))
-                                .frame(height: 365)
+                                .fill(Color(uiColor: .secondarySystemBackground))
+                                .frame(height: 300)
                                 .padding(.horizontal, AppDesign.horizontalPadding)
                                 .redacted(reason: .placeholder)
 
@@ -187,15 +187,8 @@ struct ExploreView: View {
                     }
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(uiColor: .secondarySystemGroupedBackground))
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .stroke(
-                                colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06),
-                                lineWidth: 0.5
-                            )
-                    )
+                    .background(Color(uiColor: .secondarySystemBackground))
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
                 .buttonStyle(CardPressButtonStyle())
             }
@@ -216,24 +209,13 @@ struct ExploreView: View {
                             HapticEngine.selection()
                             path.append(TagDestination(name: tag.name, slug: tag.slug))
                         } label: {
-                            HStack(spacing: 3) {
-                                Text("#")
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(store.accentColor)
-                                Text(tag.name)
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(.primary)
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
-                            .overlay(
-                                Capsule()
-                                    .stroke(
-                                        colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06),
-                                        lineWidth: 0.5
-                                    )
-                            )
+                            Text(tag.name)
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(.primary)
+                                .padding(.horizontal, 13)
+                                .padding(.vertical, 7)
+                                .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
+                                .contentShape(Capsule())
                         }
                         .buttonStyle(.plain)
                     }

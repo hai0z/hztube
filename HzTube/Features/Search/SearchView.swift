@@ -264,7 +264,7 @@ struct SearchView: View {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
-        .background(CinemaAmbientBackground(theme: store.theme))
+        .background(CinemaAmbientBackground(theme: store.theme, style: .grouped))
         .scrollEdgeEffectStyle(.soft, for: .all)
         .refreshable {
             await loadTrendingTags(force: true)

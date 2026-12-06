@@ -245,7 +245,7 @@ struct SettingsView: View {
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
-            .background(CinemaAmbientBackground(theme: store.theme))
+            .background(CinemaAmbientBackground(theme: store.theme, style: .grouped))
             .scrollEdgeEffectStyle(.soft, for: .all)
             .navigationTitle("Cài đặt")
             .navigationBarTitleDisplayMode(.large)
@@ -332,7 +332,7 @@ private struct CinemaThemePickerView: View {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
-        .background(CinemaAmbientBackground(theme: store.theme))
+        .background(CinemaAmbientBackground(theme: store.theme, style: .grouped))
         .scrollEdgeEffectStyle(.soft, for: .all)
         .navigationTitle("Chủ đề màu")
         .navigationBarTitleDisplayMode(.inline)
@@ -508,7 +508,7 @@ private struct ServerSettingsView: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(CinemaAmbientBackground(theme: store.theme))
+        .background(CinemaAmbientBackground(theme: store.theme, style: .grouped))
         .scrollEdgeEffectStyle(.soft, for: .all)
         .navigationTitle("Máy chủ & Tên miền")
         .navigationBarTitleDisplayMode(.inline)
