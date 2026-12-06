@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-// MARK: - Orientation Controller (Portrait Default + Smooth AVKit Fullscreen Rotation)
+// MARK: - Orientation Controller (Portrait Default + Auto-Landscape Fullscreen Video)
 
 @MainActor
 final class OrientationController {
@@ -12,10 +12,27 @@ final class OrientationController {
         notifySupportedOrientationsChanged()
     }
 
+    static func rotateToLandscapeIfNeeded() {
+        allowedMask = .allButUpsideDown
+        notifySupportedOrientationsChanged()
+
+        guard let windowScene = activeWindowScene() else { return }
+        if !windowScene.effectiveGeometry.interfaceOrientation.isLandscape {
+            windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { _ in }
+        }
+    }
+
     static func lockPortrait() {
         allowedMask = .portrait
         notifySupportedOrientationsChanged()
         requestGeometryUpdate(.portrait)
+    }
+
+    private static func activeWindowScene() -> UIWindowScene? {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first(where: { $0.activationState == .foregroundActive })
+            ?? UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
     }
 
     private static func notifySupportedOrientationsChanged() {
@@ -34,11 +51,7 @@ final class OrientationController {
     }
 
     private static func requestGeometryUpdate(_ mask: UIInterfaceOrientationMask) {
-        guard let windowScene = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .first(where: { $0.activationState == .foregroundActive })
-            ?? UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
-
+        guard let windowScene = activeWindowScene() else { return }
         windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
     }
 }

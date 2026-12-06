@@ -16,14 +16,24 @@ actor JavHDzService {
     static let defaultBaseURL = "https://javhdz.la"
     static let userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36"
 
-    private var baseURL: String = JavHDzService.defaultBaseURL
+    private var baseURL: String = {
+        if let saved = UserDefaults.standard.string(forKey: "hztube_custom_domain")?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "/+$", with: "", options: .regularExpression),
+           !saved.isEmpty {
+            return saved
+        }
+        return JavHDzService.defaultBaseURL
+    }()
     private var cachedTrendingTags: (tags: [TrendingTag], timestamp: Date)?
 
     private let session: URLSession = {
         let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 15
-        config.timeoutIntervalForResource = 25
+        config.timeoutIntervalForRequest = 8
+        config.timeoutIntervalForResource = 12
+        config.waitsForConnectivity = false
         config.httpShouldSetCookies = true
+        config.httpMaximumConnectionsPerHost = 6
         return URLSession(configuration: config)
     }()
 
@@ -42,7 +52,42 @@ actor JavHDzService {
 
     // MARK: - Domain Health & Auto-Detect
 
-    func checkDomain(_ urlString: String) async -> DomainCheckResult {
+    func quickFallbackDomain(excluding current: String) async -> DetectedDomain? {
+        let normalizedCurrent = current
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "/+$", with: "", options: .regularExpression)
+            .lowercased()
+        let exts = ["la", "vip", "net", "com", "today", "tv", "cc"]
+        let candidates = exts
+            .map { "https://javhdz.\($0)" }
+            .filter { $0 != normalizedCurrent }
+
+        var working: [DetectedDomain] = []
+        await withTaskGroup(of: DetectedDomain?.self) { group in
+            for urlString in candidates {
+                group.addTask { [self] in
+                    let ping = await self.checkDomain(urlString, timeout: 4.5)
+                    guard ping.success else { return nil }
+                    let ext = Self.firstCapture(pattern: #"javhdz\.([a-z0-9]+)"#, in: urlString) ?? ""
+                    return DetectedDomain(
+                        url: urlString,
+                        extensionName: ext,
+                        latencyMs: ping.latencyMs,
+                        source: .candidate
+                    )
+                }
+            }
+            for await item in group {
+                if let item {
+                    working.append(item)
+                }
+            }
+        }
+        working.sort { $0.latencyMs < $1.latencyMs }
+        return working.first
+    }
+
+    func checkDomain(_ urlString: String, timeout: TimeInterval = 8) async -> DomainCheckResult {
         let start = Date()
         let cleanUrl = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: "/+$", with: "", options: .regularExpression)
@@ -51,7 +96,7 @@ actor JavHDzService {
         }
 
         var request = URLRequest(url: url)
-        request.timeoutInterval = 8
+        request.timeoutInterval = timeout
         request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("\(cleanUrl)/", forHTTPHeaderField: "Referer")
 
@@ -366,25 +411,45 @@ actor JavHDzService {
 
     // MARK: - Private Networking & Parsing Helpers
 
-    private func fetchHTML(from urlString: String) async throws -> String {
+    private func fetchHTML(from urlString: String, maxAttempts: Int = 3) async throws -> String {
         guard let url = URL(string: urlString) else {
             throw URLError(.badURL)
         }
-        var request = URLRequest(url: url)
-        request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
-        request.setValue("\(baseURL)/", forHTTPHeaderField: "Referer")
 
-        let (data, response) = try await session.data(for: request)
-        if let http = response as? HTTPURLResponse, !(200...399).contains(http.statusCode) {
-            throw URLError(.badServerResponse)
+        var lastError: Error = URLError(.unknown)
+
+        for attempt in 1...max(1, maxAttempts) {
+            try Task.checkCancellation()
+
+            var request = URLRequest(url: url)
+            request.timeoutInterval = attempt == 1 ? 8 : 10
+            request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
+            request.setValue("\(baseURL)/", forHTTPHeaderField: "Referer")
+
+            do {
+                let (data, response) = try await session.data(for: request)
+                if let http = response as? HTTPURLResponse, !(200...399).contains(http.statusCode) {
+                    throw URLError(.badServerResponse)
+                }
+                if let utf8 = String(data: data, encoding: .utf8) {
+                    return utf8
+                }
+                if let latin = String(data: data, encoding: .isoLatin1) {
+                    return latin
+                }
+                throw URLError(.cannotDecodeContentData)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch let urlError as URLError where urlError.code == .cancelled {
+                throw urlError
+            } catch {
+                lastError = error
+                guard attempt < maxAttempts else { break }
+                try? await Task.sleep(for: .milliseconds(450 * attempt))
+            }
         }
-        if let utf8 = String(data: data, encoding: .utf8) {
-            return utf8
-        }
-        if let latin = String(data: data, encoding: .isoLatin1) {
-            return latin
-        }
-        throw URLError(.cannotDecodeContentData)
+
+        throw lastError
     }
 
     private func absoluteURL(_ raw: String?) -> String? {

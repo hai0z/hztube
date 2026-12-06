@@ -422,6 +422,13 @@ struct NativeAppleTVPlayerView: UIViewControllerRepresentable {
                 self.controller.isInFullscreen = true
                 OrientationController.allowAllVideoOrientations()
             }
+            coordinator.animate(alongsideTransition: nil) { context in
+                guard !context.isCancelled else { return }
+                Task { @MainActor in
+                    guard self.controller.isInFullscreen else { return }
+                    OrientationController.rotateToLandscapeIfNeeded()
+                }
+            }
         }
 
         func playerViewController(

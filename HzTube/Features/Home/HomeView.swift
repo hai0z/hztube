@@ -3,6 +3,7 @@ import SwiftUI
 struct HomeView: View {
     @Environment(AppStore.self) private var store
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.scenePhase) private var scenePhase
     @Namespace private var zoomNamespace
 
     @State private var path = NavigationPath()
@@ -155,6 +156,13 @@ struct HomeView: View {
             }
             .task(id: "\(selectedCategory.slug)-\(store.currentBaseURL)") {
                 await fetchCategory(selectedCategory, page: 1, isRefresh: false)
+            }
+            .onChange(of: scenePhase) { _, newPhase in
+                if newPhase == .active && movies.isEmpty && !isLoading && errorMessage != nil {
+                    Task {
+                        await fetchCategory(selectedCategory, page: 1, isRefresh: false)
+                    }
+                }
             }
         }
     }
@@ -312,22 +320,19 @@ struct HomeView: View {
     // MARK: - Data Fetching
 
     private func fetchCategory(_ category: SiteCategory, page: Int, isRefresh: Bool) async {
-        if page == 1 && !isRefresh {
+        if page == 1 && !isRefresh && movies.isEmpty {
             isLoading = true
             errorMessage = nil
         }
 
-        do {
-            async let catTask = JavHDzService.shared.crawlCategory(path: category.path, page: page)
-            async let trendingTask = fetchTrendingIfFirstPage(page)
+        await JavHDzService.shared.setBaseURL(store.currentBaseURL)
 
-            let (catResult, trendingResult) = try await (catTask, trendingTask)
+        do {
+            let catResult = try await JavHDzService.shared.crawlCategory(path: category.path, page: page)
+            try Task.checkCancellation()
 
             if page == 1 {
                 movies = catResult.movies
-                if let trending = trendingResult, !trending.movies.isEmpty {
-                    trendingMovies = trending.movies
-                }
             } else {
                 let existing = Set(movies.map(\.url))
                 let uniqueNew = catResult.movies.filter { !existing.contains($0.url) }
@@ -336,19 +341,44 @@ struct HomeView: View {
             currentPage = catResult.page
             totalPages = catResult.totalPages
             errorMessage = nil
+            isLoading = false
+            isLoadingMore = false
+
+            // Load trending shelf asynchronously in background so it NEVER stalls initial paint
+            if page == 1 && (trendingMovies.isEmpty || isRefresh) {
+                Task {
+                    if let trending = try? await JavHDzService.shared.crawlCategory(path: "/trending/", page: 1),
+                       !trending.movies.isEmpty {
+                        trendingMovies = trending.movies
+                    }
+                }
+            }
+        } catch is CancellationError {
+            return
+        } catch let urlError as URLError where urlError.code == .cancelled {
+            return
         } catch {
-            if movies.isEmpty {
+            // Fast 4.5s parallel fallback on cold launch if current domain is unreachable/blocked
+            if page == 1 && movies.isEmpty {
+                if let best = await JavHDzService.shared.quickFallbackDomain(excluding: store.currentBaseURL) {
+                    store.applyCustomDomain(best.url)
+                    await JavHDzService.shared.setBaseURL(best.url)
+                    if let retryResult = try? await JavHDzService.shared.crawlCategory(path: category.path, page: 1),
+                       !retryResult.movies.isEmpty {
+                        movies = retryResult.movies
+                        currentPage = retryResult.page
+                        totalPages = retryResult.totalPages
+                        errorMessage = nil
+                        isLoading = false
+                        isLoadingMore = false
+                        return
+                    }
+                }
                 errorMessage = "Không thể kết nối đến \(store.currentDomainHost). Hãy thử đổi tên miền trong Cài đặt."
             }
+            isLoading = false
+            isLoadingMore = false
         }
-
-        isLoading = false
-        isLoadingMore = false
-    }
-
-    private func fetchTrendingIfFirstPage(_ page: Int) async -> CategoryPage? {
-        guard page == 1 else { return nil }
-        return try? await JavHDzService.shared.crawlCategory(path: "/trending/", page: 1)
     }
 
     private func loadMoreIfNeeded() async {
