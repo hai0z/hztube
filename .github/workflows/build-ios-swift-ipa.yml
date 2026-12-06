@@ -1,0 +1,185 @@
+name: Build iOS Unsigned IPA (HzTube Swift Native)
+
+on:
+  push:
+    branches: ["main", "master"]
+    paths:
+      - "HzTube/**"
+      - "project.yml"
+      - ".github/workflows/build-ios-swift-ipa.yml"
+  workflow_dispatch:
+    inputs:
+      bundle_id:
+        description: "iOS Bundle Identifier (tùy chọn)"
+        required: false
+        default: "com.hai0z.hztube"
+      runner:
+        description: "GitHub Actions runner (mặc định: bitrise-runner-test)"
+        required: false
+        default: "bitrise-runner-test"
+
+permissions:
+  contents: write
+
+jobs:
+  build-ios-swift-ipa:
+    name: Build Pure Swift iOS 26 IPA (arm64 · Bitrise)
+    runs-on: ${{ github.event.inputs.runner || 'bitrise-runner-test' }}
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 26+ & install XcodeGen
+        run: |
+          set -euo pipefail
+          echo "Installed Xcode bundles:"
+          ls -d /Applications/Xcode*.app || true
+
+          CURRENT_VER=$(xcodebuild -version | awk '/Xcode/{print $2}')
+          echo "Default Xcode: $CURRENT_VER"
+
+          if ! python3 -c "import sys; v=tuple(int(x) for x in sys.argv[1].split('.')[:2]); sys.exit(0 if v >= (26, 0) else 1)" "$CURRENT_VER"; then
+            BEST_XCODE=$(python3 - <<'PY'
+          import glob, re
+          cands = []
+          for p in glob.glob("/Applications/Xcode*.app"):
+              m = re.search(r"Xcode[_-](\d+(?:\.\d+)*)\.app$", p)
+              if not m:
+                  continue
+              ver = tuple(int(x) for x in m.group(1).split("."))
+              if ver >= (26, 0):
+                  cands.append((ver, p))
+          cands.sort()
+          print(cands[-1][1] if cands else "")
+          PY
+            )
+            if [ -n "$BEST_XCODE" ]; then
+              echo "Selecting newest Xcode 26+: $BEST_XCODE"
+              sudo xcode-select -s "$BEST_XCODE/Contents/Developer"
+            fi
+          fi
+
+          xcodebuild -version
+          swift --version
+
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            echo "Installing xcodegen via Homebrew..."
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Apply custom bundle identifier (if provided)
+        env:
+          CUSTOM_BUNDLE_ID: ${{ github.event.inputs.bundle_id }}
+        run: |
+          if [ -n "$CUSTOM_BUNDLE_ID" ]; then
+            python3 - "$CUSTOM_BUNDLE_ID" <<'PY'
+          import sys, re
+          bid = sys.argv[1].strip()
+          p = "project.yml"
+          s = open(p, "r", encoding="utf-8").read()
+          s = re.sub(r"PRODUCT_BUNDLE_IDENTIFIER:\s*com\.hai0z\.hztube\b", f"PRODUCT_BUNDLE_IDENTIFIER: {bid}", s)
+          open(p, "w", encoding="utf-8").write(s)
+          print("Set PRODUCT_BUNDLE_IDENTIFIER =", bid)
+          PY
+          fi
+
+      - name: Generate Xcode project (XcodeGen)
+        run: xcodegen generate
+
+      - name: Resolve Swift Package dependencies (SwiftSoup)
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -resolvePackageDependencies \
+            -project HzTube.xcodeproj \
+            -scheme HzTube \
+            -clonedSourcePackagesDirPath "$PWD/.spm-cache"
+
+      - name: Build unsigned Release .app (100% Native Swift/SwiftUI iOS 26)
+        run: |
+          set -euo pipefail
+          set +e
+          xcodebuild \
+            -project HzTube.xcodeproj \
+            -scheme HzTube \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath "$PWD/build" \
+            -clonedSourcePackagesDirPath "$PWD/.spm-cache" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            EXPANDED_CODE_SIGN_IDENTITY="" \
+            EXPANDED_CODE_SIGN_IDENTITY_NAME="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            DEVELOPMENT_TEAM="" \
+            ENABLE_BITCODE=NO \
+            build 2>&1 | tee /tmp/xcodebuild-swift.log
+          BUILD_STATUS=${PIPESTATUS[0]}
+          set -e
+
+          if [ "$BUILD_STATUS" -ne 0 ]; then
+            echo "==================== SWIFT XCODEBUILD ERROR SUMMARY ===================="
+            grep -nE "error:|BUILD FAILED|The following build commands failed" /tmp/xcodebuild-swift.log | tail -n 80 || true
+            echo "========================================================================"
+            exit "$BUILD_STATUS"
+          fi
+
+      - name: Package HzTube-unsigned.ipa
+        run: |
+          set -euo pipefail
+          APP_PATH=$(find "$PWD/build/Build/Products/Release-iphoneos" -maxdepth 1 -name "*.app" | head -n 1)
+          if [ -z "$APP_PATH" ] || [ ! -d "$APP_PATH" ]; then
+            echo "ERROR: Built .app not found!"
+            ls -la "$PWD/build/Build/Products/Release-iphoneos" || true
+            exit 1
+          fi
+          echo "Found native Swift app bundle: $APP_PATH"
+
+          STAGE_DIR="$PWD/ipa_stage"
+          rm -rf "$STAGE_DIR"
+          mkdir -p "$STAGE_DIR/Payload"
+          cp -R "$APP_PATH" "$STAGE_DIR/Payload/"
+          find "$STAGE_DIR/Payload" -name "_CodeSignature" -type d -exec rm -rf {} +
+
+          cd "$STAGE_DIR"
+          zip -r -y "$GITHUB_WORKSPACE/HzTube-unsigned.ipa" Payload
+          ls -lh "$GITHUB_WORKSPACE/HzTube-unsigned.ipa"
+
+      - name: Upload HzTube-unsigned.ipa Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HzTube-unsigned-ipa
+          path: HzTube-unsigned.ipa
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Publish direct .ipa download (GitHub Release swift-latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="swift-latest"
+          IPA="HzTube-unsigned.ipa"
+          SHORT_SHA="${GITHUB_SHA::7}"
+          NOTES="Build mới nhất từ commit \`${SHORT_SHA}\` (100% Swift/SwiftUI iOS 26 Liquid Glass)."
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$IPA" --clobber
+            gh release edit "$TAG" --notes "$NOTES" --target "$GITHUB_SHA"
+          else
+            gh release create "$TAG" "$IPA" \
+              --title "HzTube Swift (Latest IPA)" \
+              --notes "$NOTES" \
+              --prerelease
+          fi
+
+          DIRECT_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${IPA}"
+          echo "Direct IPA URL: $DIRECT_URL"
+          echo "### 📲 Tải trực tiếp file \`.ipa\` (không cần giải nén ZIP)" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Direct Link:** [$IPA]($DIRECT_URL)" >> "$GITHUB_STEP_SUMMARY"

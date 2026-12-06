@@ -1,56 +1,48 @@
-# Welcome to your Expo app 👋
+# HzTube — Native SwiftUI (iOS 26 Liquid Glass)
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Ứng dụng xem video iOS thuần viết hoàn toàn bằng **Swift & SwiftUI** chuẩn **Apple Human Interface Guidelines**, ứng dụng trọn bộ hệ thống thiết kế và hiệu ứng **iOS 26 Liquid Glass**.
 
-## Get started
+## Điểm nổi bật
 
-1. Install dependencies
+- **iOS 26 Liquid Glass UI & Animations**
+  - Thanh tab nổi Liquid Glass (`TabView` + `Tab(..., role: .search)` + `.tabBarMinimizeBehavior(.onScrollDown)`).
+  - Nhóm nút và thanh danh mục dùng `GlassEffectContainer`, `.glassEffect(_:in:)`, `.glassEffectID(_:in:)`, `.buttonStyle(.glass)` & `.buttonStyle(.glassProminent)` với hiệu ứng morph mượt mà.
+  - Chuyển cảnh phóng to thẻ chuẩn Apple TV (`matchedTransitionSource` + `.navigationTransition(.zoom)`).
+  - Hiệu ứng chiều sâu cuộn ngang (`.scrollTransition`), biên cuộn mềm (`.scrollEdgeEffectStyle(.soft, for: .all)`), và SF Symbols động (`.symbolEffect(.bounce)`).
+- **Trình phát Video Native (`AVFoundation` / `AVKit`)**
+  - Phát HLS trực tiếp với HTTP headers (`Referer`, `Origin`, `User-Agent`) thông qua `AVURLAsset`.
+  - Hỗ trợ **Picture-in-Picture (PiP)**, **AirPlay** (`AVRoutePickerView`), tua nhanh ±10 giây chạm đúp với vòng sáng Liquid Glass, thanh tua tương tác có nhãn thời gian nổi, khóa màn hình, chỉnh tốc độ (`0.5x – 2.0x`), đổi chất lượng (`4K / 1080p / 720p / 480p`), tỷ lệ Fit/Fill và xoay ngang toàn màn hình thật.
+- **Bảo mật & Quyền riêng tư**
+  - **Chế độ ẩn danh (Incognito)** với hiệu ứng sóng xung kích Liquid Glass, ngừng lưu lịch sử xem, tiến độ và từ khóa tìm kiếm.
+  - **Bảo vệ màn hình đa nhiệm**: Tự động làm mờ bằng kính bảo mật khi chuyển sang App Switcher.
+- **Tự động dò tìm tên miền thông minh**
+  - Tra cứu Google & Bing kết hợp đo độ trễ song song (Swift Concurrency `TaskGroup`) để tự động chọn máy chủ nhanh nhất, kèm đổi đuôi thủ công và kiểm tra kết nối trực tiếp.
 
-   ```bash
-   npm install
-   ```
+## Yêu cầu hệ thống
 
-2. Start the app
+- **Xcode 26+** & **iOS 26.0+ SDK**
+- **XcodeGen** (`brew install xcodegen`)
+- Dependency SPM duy nhất: [`SwiftSoup`](https://github.com/scinfu/SwiftSoup) (tự động tải khi build)
 
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## Khởi tạo & Build trên macOS
 
 ```bash
-npm run reset-project
+brew install xcodegen
+xcodegen generate
+open HzTube.xcodeproj
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+## Build tự động trên GitHub Actions
 
-### Other setup steps
+File `.github/workflows/build-ios-swift-ipa.yml` tự động chạy khi push lên nhánh `master` / `main` hoặc chạy thủ công qua **Actions → Build iOS Unsigned IPA (HzTube Swift Native) → Run workflow**:
+1. Chạy trên runner `bitrise-runner-test` (có thể đổi runner hoặc `bundle_id` khi chạy `workflow_dispatch`).
+2. Tự chọn Xcode 26+, cài `xcodegen`, sinh `HzTube.xcodeproj` từ `project.yml` và tải SPM `SwiftSoup`.
+3. Build bản Release arm64 không ký, xóa `_CodeSignature` và đóng gói `HzTube-unsigned.ipa`.
+4. Upload Artifact (lưu 30 ngày) và phát hành link tải trực tiếp tại GitHub Release tag `swift-latest` (không cần giải nén ZIP).
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+## Build tự động (Codemagic CI)
 
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+File `codemagic.yaml` đã được cấu hình sẵn workflow `swiftui-ios-unsigned`:
+1. Cài đặt `xcodegen` và sinh `HzTube.xcodeproj` từ `project.yml`.
+2. Giải quyết Swift Package (`SwiftSoup`).
+3. Build bản Release không ký (`CODE_SIGNING_ALLOWED=NO`) và đóng gói thành `app-unsigned.ipa`.
