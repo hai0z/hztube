@@ -7,6 +7,7 @@ struct MovieDetailView: View {
     let onSelectTag: (TagDestination) -> Void
 
     @Environment(AppStore.self) private var store
+    @Environment(\.colorScheme) private var colorScheme
 
     @State private var playerController = VideoPlayerController()
     @State private var detail: MovieDetail?
@@ -50,6 +51,21 @@ struct MovieDetailView: View {
         activeVariant?.is4K == true || (detail?.title ?? movie.title).localizedCaseInsensitiveContains("4k")
     }
 
+    private var metadataSummaryLine: String {
+        var parts: [String] = []
+        if let code = detail?.code ?? movie.code, !code.isEmpty {
+            parts.append(code)
+        }
+        parts.append(qualityBadgeTag)
+        if is4K { parts.append("HDR") }
+        if detail?.isVietsub ?? movie.isVietsub { parts.append("Vietsub") }
+        parts.append("18+")
+        if let views = detail?.views, !views.isEmpty {
+            parts.append("\(views) lượt xem")
+        }
+        return parts.joined(separator: " · ")
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             // 1. Embedded 16:9 Liquid Glass Video Player
@@ -77,79 +93,45 @@ struct MovieDetailView: View {
                         onToggleFullscreen: { toggleFullscreen(true) }
                     )
                 } else if isLoading {
-                    VStack(spacing: 12) {
+                    VStack(spacing: 10) {
                         ProgressView()
-                            .tint(store.accentColor)
-                            .scaleEffect(1.15)
-                        Text("Đang kết nối luồng chiếu...")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.white.opacity(0.75))
+                            .tint(Color.white)
+                        Text("Đang kết nối luồng video…")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(Color.white.opacity(0.75))
                     }
                 } else {
-                    VStack(spacing: 10) {
+                    VStack(spacing: 8) {
                         Image(systemName: "exclamationmark.circle")
-                            .font(.largeTitle)
+                            .font(.title)
                             .foregroundStyle(store.accentColor)
                         Text("Không thể giải mã luồng video")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white.opacity(0.85))
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Color.white.opacity(0.85))
                     }
                 }
             }
             .aspectRatio(16 / 9, contentMode: .fit)
             .frame(maxWidth: .infinity)
-            .overlay(alignment: .bottom) {
-                Divider()
-            }
 
-            // 2. Scrollable Apple TV Metadata & Related Feed
+            // 2. Clean Apple TV Scrollable Metadata & Related Feed
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 18) {
                     if isLoading && detail == nil {
-                        VStack(spacing: 12) {
+                        HStack(spacing: 10) {
                             ProgressView()
-                                .tint(store.accentColor)
-                            Text("Đang tải thông tin phim...")
+                            Text("Đang tải thông tin phim…")
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 36)
+                        .padding(.vertical, 32)
                     } else if let detail {
-                        // Badges + Title
-                        VStack(alignment: .leading, spacing: 10) {
-                            FlowLayout(horizontalSpacing: 6, verticalSpacing: 6) {
-                                MetadataChip(text: "ORIGINAL", tint: store.accentColor, filled: true)
-
-                                if let code = detail.code, !code.isEmpty {
-                                    MetadataChip(text: code, tint: Color(hex: "#00B4D8"), filled: true)
-                                }
-
-                                MetadataChip(text: qualityBadgeTag)
-
-                                if is4K {
-                                    MetadataChip(text: "HDR")
-                                }
-
-                                if detail.isVietsub {
-                                    MetadataChip(text: "VIETSUB", tint: AppDesign.vietsubGold, filled: true)
-                                }
-
-                                MetadataChip(text: "18+")
-
-                                if let views = detail.views, !views.isEmpty {
-                                    HStack(spacing: 4) {
-                                        Image(systemName: "eye")
-                                            .font(.caption2)
-                                        Text(views)
-                                            .font(.caption2.weight(.semibold))
-                                    }
-                                    .foregroundStyle(.secondary)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(Color(.tertiarySystemFill), in: Capsule())
-                                }
-                            }
+                        // Title & Clean Apple Metadata Line
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(metadataSummaryLine)
+                                .font(.caption.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(store.accentColor)
 
                             Text(detail.title)
                                 .font(.title3.weight(.bold))
@@ -158,32 +140,32 @@ struct MovieDetailView: View {
                         }
 
                         // Liquid Glass Action Row (Favorite + Native ShareLink)
-                        GlassEffectContainer(spacing: 12) {
-                            HStack(spacing: 12) {
+                        GlassEffectContainer(spacing: 10) {
+                            HStack(spacing: 10) {
                                 if isFavorite {
                                     Button {
-                                        withAnimation(.spring(response: 0.35, dampingFraction: 0.72)) {
+                                        withAnimation(.snappy) {
                                             _ = store.toggleFavorite(activeMovie)
                                         }
                                     } label: {
                                         Label("Đã lưu", systemImage: "heart.fill")
-                                            .font(.subheadline.weight(.bold))
+                                            .font(.subheadline.weight(.semibold))
                                             .symbolEffect(.bounce, value: isFavorite)
                                             .frame(maxWidth: .infinity)
-                                            .padding(.vertical, 5)
+                                            .padding(.vertical, 4)
                                     }
                                     .buttonStyle(.glassProminent)
                                     .tint(store.accentColor)
                                 } else {
                                     Button {
-                                        withAnimation(.spring(response: 0.35, dampingFraction: 0.72)) {
+                                        withAnimation(.snappy) {
                                             _ = store.toggleFavorite(activeMovie)
                                         }
                                     } label: {
                                         Label("Yêu thích", systemImage: "heart")
-                                            .font(.subheadline.weight(.semibold))
+                                            .font(.subheadline.weight(.medium))
                                             .frame(maxWidth: .infinity)
-                                            .padding(.vertical, 5)
+                                            .padding(.vertical, 4)
                                     }
                                     .buttonStyle(.glass)
                                 }
@@ -192,119 +174,127 @@ struct MovieDetailView: View {
                                     ShareLink(
                                         item: shareURL,
                                         subject: Text(detail.title),
-                                        message: Text("\(detail.title) — Xem tại: \(detail.url)")
+                                        message: Text("\(detail.title) — \(detail.url)")
                                     ) {
                                         Label("Chia sẻ", systemImage: "square.and.arrow.up")
-                                            .font(.subheadline.weight(.semibold))
+                                            .font(.subheadline.weight(.medium))
                                             .frame(maxWidth: .infinity)
-                                            .padding(.vertical, 5)
+                                            .padding(.vertical, 4)
                                     }
                                     .buttonStyle(.glass)
                                 }
                             }
                         }
 
-                        // Native SwiftUI Menu Quality Picker
-                        if !detail.video.variants.isEmpty {
-                            HStack {
-                                Label("Chất lượng phát", systemImage: "sparkles")
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(.primary)
+                        // Native Apple Grouped Card: Quality Picker + Description
+                        if !detail.video.variants.isEmpty || !detail.fullDescription.isEmpty {
+                            VStack(alignment: .leading, spacing: 0) {
+                                if !detail.video.variants.isEmpty {
+                                    HStack {
+                                        Label("Chất lượng", systemImage: "sparkles")
+                                            .font(.subheadline.weight(.medium))
+                                            .foregroundStyle(.primary)
 
-                                Spacer()
+                                        Spacer()
 
-                                Picker(
-                                    "Chất lượng",
-                                    selection: Binding(
-                                        get: { activeStreamURL ?? detail.video.variants.first?.url ?? "" },
-                                        set: { newURL in
-                                            if let target = detail.video.variants.first(where: { $0.url == newURL }) {
-                                                selectVariant(target)
+                                        Picker(
+                                            "Chất lượng",
+                                            selection: Binding(
+                                                get: { activeStreamURL ?? detail.video.variants.first?.url ?? "" },
+                                                set: { newURL in
+                                                    if let target = detail.video.variants.first(where: { $0.url == newURL }) {
+                                                        selectVariant(target)
+                                                    }
+                                                }
+                                            )
+                                        ) {
+                                            ForEach(detail.video.variants) { variant in
+                                                Text(variant.displayLabel).tag(variant.url)
                                             }
                                         }
-                                    )
-                                ) {
-                                    ForEach(detail.video.variants) { variant in
-                                        Text(variant.displayLabel).tag(variant.url)
+                                        .pickerStyle(.menu)
+                                        .tint(store.accentColor)
                                     }
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 10)
                                 }
-                                .pickerStyle(.menu)
-                                .tint(store.accentColor)
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 10)
-                            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                    .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.75)
-                            )
-                        }
 
-                        // Overview Card
-                        if !detail.fullDescription.isEmpty {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text("TỔNG QUAN NỘI DUNG")
-                                    .font(.caption2.weight(.heavy))
-                                    .tracking(0.8)
-                                    .foregroundStyle(.secondary)
+                                if !detail.video.variants.isEmpty && !detail.fullDescription.isEmpty {
+                                    Divider()
+                                        .padding(.leading, 14)
+                                }
 
-                                Text(detail.fullDescription)
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                                    .lineSpacing(4)
-                                    .lineLimit(isDescriptionExpanded ? nil : 4)
+                                if !detail.fullDescription.isEmpty {
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        Text("Nội dung")
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(.secondary)
 
-                                if detail.fullDescription.count > 160 {
-                                    Button(isDescriptionExpanded ? "Thu gọn" : "Xem thêm") {
-                                        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-                                            isDescriptionExpanded.toggle()
+                                        Text(detail.fullDescription)
+                                            .font(.footnote)
+                                            .foregroundStyle(.secondary)
+                                            .lineSpacing(3)
+                                            .lineLimit(isDescriptionExpanded ? nil : 4)
+
+                                        if detail.fullDescription.count > 160 {
+                                            Button(isDescriptionExpanded ? "Thu gọn" : "Xem thêm") {
+                                                withAnimation(.snappy) {
+                                                    isDescriptionExpanded.toggle()
+                                                }
+                                            }
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(store.accentColor)
                                         }
                                     }
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(store.accentColor)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(14)
                                 }
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(16)
-                            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .background(Color(uiColor: .secondarySystemGroupedBackground))
+                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                    .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.75)
+                                    .stroke(
+                                        colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06),
+                                        lineWidth: 0.5
+                                    )
                             )
                         }
 
                         // Actors & Related Tags
                         if !detail.tags.isEmpty {
                             VStack(alignment: .leading, spacing: 10) {
-                                Text("DIỄN VIÊN & THẺ LIÊN QUAN")
-                                    .font(.caption2.weight(.heavy))
-                                    .tracking(0.8)
-                                    .foregroundStyle(.secondary)
+                                Text("Diễn viên & Thẻ")
+                                    .font(.headline)
 
                                 ScrollView(.horizontal) {
-                                    GlassEffectContainer(spacing: 8) {
-                                        HStack(spacing: 8) {
-                                            ForEach(detail.tags) { tag in
-                                                Button {
-                                                    HapticEngine.selection()
-                                                    onSelectTag(TagDestination(name: tag.name, slug: tag.name))
-                                                } label: {
-                                                    HStack(spacing: 3) {
-                                                        Text("#")
-                                                            .font(.caption.weight(.black))
-                                                            .foregroundStyle(store.accentColor)
-                                                        Text(tag.name)
-                                                            .font(.caption.weight(.semibold))
-                                                            .foregroundStyle(.primary)
-                                                    }
-                                                    .padding(.horizontal, 13)
-                                                    .padding(.vertical, 8)
-                                                    .glassEffect(.regular.interactive(), in: Capsule())
+                                    HStack(spacing: 8) {
+                                        ForEach(detail.tags) { tag in
+                                            Button {
+                                                HapticEngine.selection()
+                                                onSelectTag(TagDestination(name: tag.name, slug: tag.name))
+                                            } label: {
+                                                HStack(spacing: 2.5) {
+                                                    Text("#")
+                                                        .font(.caption.weight(.bold))
+                                                        .foregroundStyle(store.accentColor)
+                                                    Text(tag.name)
+                                                        .font(.subheadline.weight(.medium))
+                                                        .foregroundStyle(.primary)
                                                 }
-                                                .buttonStyle(.plain)
+                                                .padding(.horizontal, 12)
+                                                .padding(.vertical, 7)
+                                                .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
+                                                .overlay(
+                                                    Capsule()
+                                                        .stroke(
+                                                            colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06),
+                                                            lineWidth: 0.5
+                                                        )
+                                                )
                                             }
+                                            .buttonStyle(.plain)
                                         }
-                                        .padding(.vertical, 3)
                                     }
                                 }
                                 .scrollIndicators(.hidden)
@@ -313,16 +303,11 @@ struct MovieDetailView: View {
 
                         // Related Movies Grid
                         if !detail.related.isEmpty {
-                            VStack(alignment: .leading, spacing: 14) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Đề Xuất Tương Tự")
-                                        .font(.title3.weight(.bold))
-                                    Text("Có thể bạn cũng thích")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
+                            VStack(alignment: .leading, spacing: 12) {
+                                Text("Đề xuất tương tự")
+                                    .font(.title3.weight(.bold))
 
-                                LazyVGrid(columns: gridColumns, spacing: 16) {
+                                LazyVGrid(columns: gridColumns, spacing: 14) {
                                     ForEach(detail.related) { relatedMovie in
                                         let tid = "detail-\(movie.url)-related-\(relatedMovie.url)"
                                         MovieCardView(
@@ -338,19 +323,17 @@ struct MovieDetailView: View {
                     }
                 }
                 .padding(AppDesign.horizontalPadding)
-                .padding(.bottom, 40)
+                .padding(.bottom, 32)
             }
             .scrollIndicators(.hidden)
             .scrollEdgeEffectStyle(.soft, for: .bottom)
         }
-        .background(Color(.systemGroupedBackground))
+        .background(CinemaAmbientBackground(theme: store.theme))
+        .navigationTitle(detail?.code ?? movie.code ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .principal) {
-                BrandWordmarkView(badgeText: nil, fontSize: 19)
-            }
             ToolbarItem(placement: .topBarTrailing) {
-                IncognitoToolbarButton(showLabel: false)
+                IncognitoToolbarButton()
             }
         }
         .fullScreenCover(isPresented: $isFullscreen, onDismiss: {
@@ -400,7 +383,6 @@ struct MovieDetailView: View {
     private func loadDetail() async {
         isLoading = true
 
-        // Configure progress persistence handler
         playerController.setProgressHandler { current, total in
             store.saveWatchProgress(movie: activeMovie, currentTime: current, duration: total)
         }
@@ -412,13 +394,12 @@ struct MovieDetailView: View {
             let movieRecord = fetched.toMovie()
             store.addToHistory(movieRecord)
 
-            // Check saved Continue Watching resume point
             let progress = store.watchProgress(for: fetched.url) ?? store.watchProgress(for: movie.url)
             var resumePoint: Double?
             if let progress, progress.currentTime >= 3, (progress.duration <= 0 || progress.currentTime < progress.duration * 0.95) {
                 resumePoint = progress.currentTime
                 savedResumeTime = progress.currentTime
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                withAnimation(.snappy) {
                     showResumeBanner = true
                 }
                 scheduleResumeBannerDismiss()
@@ -453,6 +434,7 @@ struct MovieDetailView: View {
             origin: origin,
             resumeTime: resumeAt
         )
+        store.showToast("Đã chuyển sang \(variant.displayLabel)", icon: "sparkles", tone: .accent)
     }
 
     private func toggleFullscreen(_ enter: Bool) {
@@ -473,33 +455,5 @@ struct MovieDetailView: View {
                 }
             }
         }
-    }
-}
-
-// MARK: - Metadata Chip
-
-private struct MetadataChip: View {
-    let text: String
-    var tint: Color? = nil
-    var filled: Bool = false
-
-    var body: some View {
-        Text(text)
-            .font(.system(size: 10, weight: .heavy, design: .rounded))
-            .tracking(0.5)
-            .foregroundStyle(filled ? (tint ?? Color.primary) : Color.primary)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(
-                filled ? (tint ?? Color.primary).opacity(0.16) : Color(.tertiarySystemFill),
-                in: RoundedRectangle(cornerRadius: 7, style: .continuous)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .strokeBorder(
-                        filled ? (tint ?? Color.primary).opacity(0.45) : Color.primary.opacity(0.12),
-                        lineWidth: 0.75
-                    )
-            )
     }
 }

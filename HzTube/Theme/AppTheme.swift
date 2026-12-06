@@ -4,27 +4,25 @@ import UIKit
 // MARK: - Color Hex Helper
 
 extension Color {
-    init(hex: String) {
+    init(hex: String, opacity: Double = 1.0) {
         let cleaned = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
         var int: UInt64 = 0
         Scanner(string: cleaned).scanHexInt64(&int)
-        let a, r, g, b: UInt64
+        let r, g, b: UInt64
         switch cleaned.count {
         case 3:
-            (a, r, g, b) = (255, (int >> 8) * 17, (int >> 4 & 0xF) * 17, (int & 0xF) * 17)
+            (r, g, b) = ((int >> 8) * 17, (int >> 4 & 0xF) * 17, (int & 0xF) * 17)
         case 6:
-            (a, r, g, b) = (255, int >> 16, int >> 8 & 0xFF, int & 0xFF)
-        case 8:
-            (a, r, g, b) = (int >> 24, int >> 16 & 0xFF, int >> 8 & 0xFF, int & 0xFF)
+            (r, g, b) = ((int >> 16) & 0xFF, (int >> 8) & 0xFF, int & 0xFF)
         default:
-            (a, r, g, b) = (255, 180, 110, 71)
+            (r, g, b) = (200, 125, 85)
         }
         self.init(
             .sRGB,
             red: Double(r) / 255.0,
             green: Double(g) / 255.0,
             blue: Double(b) / 255.0,
-            opacity: Double(a) / 255.0
+            opacity: opacity
         )
     }
 }
@@ -32,16 +30,16 @@ extension Color {
 // MARK: - Apple HIG Design Tokens
 
 enum AppDesign {
-    static let incognitoPurple = Color(hex: "#A855F7")
-    static let vietsubGold = Color(hex: "#FFB800")
-    static let heartPink = Color(hex: "#FF2E74")
-    static let successGreen = Color(hex: "#30D158")
-    static let warningYellow = Color(hex: "#FFD60A")
-    static let dangerRed = Color(hex: "#FF453A")
+    static let incognitoPurple = Color(hex: "BF5AF2")
+    static let vietsubGold = Color(hex: "FF9F0A")
+    static let heartPink = Color(hex: "FF375F")
+    static let successGreen = Color(hex: "30D158")
+    static let warningYellow = Color(hex: "FFD60A")
+    static let dangerRed = Color(hex: "FF453A")
 
-    static let cardCornerRadius: CGFloat = 20
-    static let billboardCornerRadius: CGFloat = 28
-    static let sectionSpacing: CGFloat = 26
+    static let cardCornerRadius: CGFloat = 18
+    static let spotlightCornerRadius: CGFloat = 24
+    static let sectionSpacing: CGFloat = 22
     static let horizontalPadding: CGFloat = 16
 }
 
@@ -49,19 +47,24 @@ enum AppDesign {
 
 @MainActor
 enum HapticEngine {
+    static var isEnabled: Bool = true
+
     static func selection() {
+        guard isEnabled else { return }
         let generator = UISelectionFeedbackGenerator()
         generator.prepare()
         generator.selectionChanged()
     }
 
     static func impact(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
+        guard isEnabled else { return }
         let generator = UIImpactFeedbackGenerator(style: style)
         generator.prepare()
         generator.impactOccurred()
     }
 
     static func notification(_ type: UINotificationFeedbackGenerator.FeedbackType) {
+        guard isEnabled else { return }
         let generator = UINotificationFeedbackGenerator()
         generator.prepare()
         generator.notificationOccurred(type)

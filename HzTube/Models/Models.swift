@@ -43,7 +43,7 @@ struct Movie: Identifiable, Hashable, Codable, Sendable {
     var resolutionTag: String {
         let upper = title.uppercased()
         if upper.contains("4K") || upper.contains("2160P") {
-            return "4K HDR"
+            return "4K"
         }
         if upper.contains("FHD") || upper.contains("1080P") {
             return "FHD"
@@ -78,12 +78,12 @@ struct WatchProgress: Identifiable, Hashable, Codable, Sendable {
         let remaining = max(0, duration - currentTime)
         let remMinutes = Int((remaining / 60).rounded())
         if remMinutes < 1 {
-            return "Còn dưới 1 phút"
+            return "Còn < 1 phút"
         }
         if remMinutes >= 60 {
             let h = remMinutes / 60
             let m = remMinutes % 60
-            return "Còn \(h)h \(m)p"
+            return "Còn \(h)g \(m)p"
         }
         return "Còn \(remMinutes) phút"
     }
@@ -274,7 +274,7 @@ enum AppearanceMode: String, CaseIterable, Identifiable, Codable {
     var subtitle: String {
         switch self {
         case .dark: return "OLED tiết kiệm pin"
-        case .light: return "Độ sáng cao"
+        case .light: return "Độ sáng tự nhiên"
         case .system: return "Theo thiết bị"
         }
     }
@@ -296,24 +296,116 @@ enum AppearanceMode: String, CaseIterable, Identifiable, Codable {
     }
 }
 
-struct AccentPreset: Identifiable, Hashable {
+// MARK: - Cinema Theme (Inspired by LoL Tracker RegionTheme)
+
+struct CinemaTheme: Identifiable, Hashable {
     let id: String
     let name: String
-    let shortName: String
-    let hex: String
+    let subtitle: String
+    let bgHex: String
+    let bgDeepHex: String
+    let primaryHex: String
+    let secondaryHex: String
 
-    var color: Color { Color(hex: hex) }
+    var bg: Color { Color(hex: bgHex) }
+    var bgDeep: Color { Color(hex: bgDeepHex) }
+    var primary: Color { Color(hex: primaryHex) }
+    var secondary: Color { Color(hex: secondaryHex) }
 
-    static let presets: [AccentPreset] = [
-        AccentPreset(id: "coffee", name: "Nâu Cà Phê", shortName: "Cà Phê", hex: "#B46E47"),
-        AccentPreset(id: "titanium", name: "Xám Titanium", shortName: "Titanium", hex: "#71717A"),
-        AccentPreset(id: "fuchsia", name: "Hồng Fuchsia", shortName: "Fuchsia", hex: "#BE185D"),
-        AccentPreset(id: "indigo", name: "Tím Indigo", shortName: "Indigo", hex: "#6366F1"),
-        AccentPreset(id: "ocean", name: "Xanh Sapphire", shortName: "Sapphire", hex: "#240DA8"),
-        AccentPreset(id: "emerald", name: "Lục Bảo Đậm", shortName: "Lục Bảo", hex: "#047857")
+    static let all: [CinemaTheme] = [
+        CinemaTheme(
+            id: "espresso",
+            name: "Nâu Cà Phê",
+            subtitle: "Đồng Ấm · Hổ Phách Cổ Điển",
+            bgHex: "110B07",
+            bgDeepHex: "0A0604",
+            primaryHex: "C87D55",
+            secondaryHex: "F2C27B"
+        ),
+        CinemaTheme(
+            id: "sapphire",
+            name: "Lam Hoàng Gia",
+            subtitle: "Xanh Apple TV · Vàng Ánh Kim",
+            bgHex: "060A16",
+            bgDeepHex: "03060E",
+            primaryHex: "3D82FF",
+            secondaryHex: "64D2FF"
+        ),
+        CinemaTheme(
+            id: "crimson",
+            name: "Đỏ Điện Ảnh",
+            subtitle: "Đỏ Rạp Chiếu · Hồng San Hô",
+            bgHex: "120608",
+            bgDeepHex: "090304",
+            primaryHex: "FF375F",
+            secondaryHex: "FF9F0A"
+        ),
+        CinemaTheme(
+            id: "indigo",
+            name: "Tím Tinh Tú",
+            subtitle: "Chàm Hiện Đại · Tím Lavender",
+            bgHex: "0B081E",
+            bgDeepHex: "060412",
+            primaryHex: "7C6BFF",
+            secondaryHex: "BF5AF2"
+        ),
+        CinemaTheme(
+            id: "sakura",
+            name: "Hồng Anh Đào",
+            subtitle: "Hồng Ionia · Ngọc Bích Dịu",
+            bgHex: "120810",
+            bgDeepHex: "0A0409",
+            primaryHex: "FF6B9E",
+            secondaryHex: "76E0C2"
+        ),
+        CinemaTheme(
+            id: "emerald",
+            name: "Lục Bảo Đậm",
+            subtitle: "Rừng Sâu · Ngọc Lam Mát",
+            bgHex: "05120B",
+            bgDeepHex: "030A06",
+            primaryHex: "30D158",
+            secondaryHex: "5AC8FA"
+        ),
+        CinemaTheme(
+            id: "glacier",
+            name: "Băng Bạch Tuyết",
+            subtitle: "Lam Băng Giá · Bạc Tinh Khiết",
+            bgHex: "060E14",
+            bgDeepHex: "03080C",
+            primaryHex: "5AC8FA",
+            secondaryHex: "E5F4FF"
+        ),
+        CinemaTheme(
+            id: "titanium",
+            name: "Xám Titanium",
+            subtitle: "Tối Giản · Bạc Titan Apple",
+            bgHex: "0C0C0E",
+            bgDeepHex: "070709",
+            primaryHex: "8E8E93",
+            secondaryHex: "D1D1D6"
+        )
     ]
 
-    static let defaultHex = "#B46E47"
+    static func theme(for id: String) -> CinemaTheme {
+        all.first(where: { $0.id == id }) ?? all[0]
+    }
+}
+
+// MARK: - Toast Banner
+
+enum ToastTone: Equatable {
+    case accent
+    case success
+    case warning
+    case incognito
+}
+
+struct ToastMessage: Identifiable, Equatable {
+    let id = UUID()
+    let text: String
+    let icon: String
+    let tone: ToastTone
 }
 
 enum IncognitoEffectMode: Equatable {

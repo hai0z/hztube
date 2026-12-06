@@ -9,29 +9,25 @@ struct PrivacyOverlayView: View {
                 .fill(.ultraThinMaterial)
                 .ignoresSafeArea()
 
-            VStack(spacing: 16) {
+            VStack(spacing: 14) {
                 Image(systemName: "checkmark.shield.fill")
-                    .font(.system(size: 38, weight: .semibold))
+                    .font(.system(size: 36, weight: .semibold))
                     .foregroundStyle(store.accentColor)
-                    .frame(width: 84, height: 84)
+                    .frame(width: 80, height: 80)
                     .glassEffect(.regular.tint(store.accentColor.opacity(0.22)), in: Circle())
 
-                BrandWordmarkView(badgeText: nil, fontSize: 28)
+                Text("HzTube")
+                    .font(.title2.weight(.bold))
+                    .foregroundStyle(.primary)
 
-                HStack(spacing: 6) {
-                    Image(systemName: "lock.fill")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(store.accentColor)
-                    Text("BẢO MẬT ĐA NHIỆM")
-                        .font(.caption2.weight(.heavy))
-                        .tracking(0.8)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 7)
-                .glassEffect(.regular, in: Capsule())
+                Label("Bảo mật đa nhiệm", systemImage: "lock.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
+                    .glassEffect(.regular, in: Capsule())
 
-                Text("Nội dung đã được che chắn để bảo vệ quyền riêng tư")
+                Text("Nội dung đã được che chắn để bảo vệ quyền riêng tư.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)

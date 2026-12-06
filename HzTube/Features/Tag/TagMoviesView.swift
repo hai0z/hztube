@@ -30,7 +30,7 @@ struct TagMoviesView: View {
             if isLoading && movies.isEmpty {
                 ScrollView {
                     MovieGridSkeletonView(count: 8)
-                        .padding(.top, 16)
+                        .padding(.top, 12)
                 }
             } else if movies.isEmpty {
                 ContentUnavailableView(
@@ -40,18 +40,13 @@ struct TagMoviesView: View {
                 )
             } else {
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 16) {
-                        HStack(spacing: 8) {
-                            Image(systemName: "tag.fill")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(store.accentColor)
-                            Text("Trang \(currentPage) / \(max(totalPages, 1)) • \(movies.count) video")
-                                .font(.footnote.weight(.medium))
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(.horizontal, AppDesign.horizontalPadding)
+                    LazyVStack(alignment: .leading, spacing: 14) {
+                        Text("Trang \(currentPage) / \(max(totalPages, 1)) · \(movies.count) video")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, AppDesign.horizontalPadding)
 
-                        LazyVGrid(columns: gridColumns, spacing: 16) {
+                        LazyVGrid(columns: gridColumns, spacing: 14) {
                             ForEach(Array(movies.enumerated()), id: \.element.id) { index, movie in
                                 let tid = "tag-\(tagSlug)-\(movie.url)"
                                 MovieCardView(
@@ -73,12 +68,12 @@ struct TagMoviesView: View {
                             HStack {
                                 Spacer()
                                 ProgressView()
-                                    .padding(.vertical, 16)
+                                    .padding(.vertical, 14)
                                 Spacer()
                             }
                         }
                     }
-                    .padding(.vertical, 12)
+                    .padding(.vertical, 10)
                 }
                 .scrollIndicators(.hidden)
                 .scrollEdgeEffectStyle(.soft, for: .all)
@@ -88,7 +83,7 @@ struct TagMoviesView: View {
                 }
             }
         }
-        .background(Color(.systemGroupedBackground))
+        .background(CinemaAmbientBackground(theme: store.theme))
         .navigationTitle(displayTitle)
         .navigationBarTitleDisplayMode(.large)
         .task(id: tagSlug) {

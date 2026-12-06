@@ -3,7 +3,6 @@ import SwiftUI
 struct BillboardCarouselView: View {
     let movies: [Movie]
     let tagLabel: String
-    let tagIcon: String
     let sectionPrefix: String
     let namespace: Namespace.ID
     let onSelectMovie: (MovieDestination) -> Void
@@ -16,17 +15,16 @@ struct BillboardCarouselView: View {
         if movies.isEmpty {
             EmptyView()
         } else {
-            VStack(spacing: 12) {
+            VStack(spacing: 10) {
                 ScrollView(.horizontal) {
-                    LazyHStack(spacing: 14) {
+                    LazyHStack(spacing: 12) {
                         ForEach(movies) { movie in
-                            let transitionID = "\(sectionPrefix)-billboard-\(movie.url)"
+                            let transitionID = "\(sectionPrefix)-spotlight-\(movie.url)"
                             let destination = MovieDestination(movie: movie, transitionID: transitionID)
 
-                            BillboardSlideCard(
+                            AppleSpotlightCard(
                                 movie: movie,
                                 tagLabel: tagLabel,
-                                tagIcon: tagIcon,
                                 destination: destination,
                                 namespace: namespace,
                                 onSelect: { onSelectMovie(destination) }
@@ -34,8 +32,8 @@ struct BillboardCarouselView: View {
                             .containerRelativeFrame(.horizontal)
                             .scrollTransition(.interactive, axis: .horizontal) { content, phase in
                                 content
-                                    .scaleEffect(phase.isIdentity ? 1.0 : 0.95)
-                                    .opacity(phase.isIdentity ? 1.0 : 0.84)
+                                    .scaleEffect(phase.isIdentity ? 1.0 : 0.96)
+                                    .opacity(phase.isIdentity ? 1.0 : 0.88)
                             }
                             .id(movie.id)
                         }
@@ -52,30 +50,27 @@ struct BillboardCarouselView: View {
                     }
                 )
 
-                // Liquid Glass Pill Pagination Dots
+                // Minimal Apple Page Indicators
                 if movies.count > 1 {
-                    HStack(spacing: 7) {
+                    HStack(spacing: 6) {
                         ForEach(movies) { movie in
                             let isActive = (activeMovieID ?? movies.first?.id) == movie.id
                             Button {
                                 HapticEngine.selection()
                                 userInteractedAt = Date()
-                                withAnimation(.spring(response: 0.42, dampingFraction: 0.8)) {
+                                withAnimation(.snappy) {
                                     activeMovieID = movie.id
                                 }
                             } label: {
                                 Capsule()
                                     .fill(isActive ? store.accentColor : Color.secondary.opacity(0.32))
-                                    .frame(width: isActive ? 24 : 7, height: 7)
-                                    .animation(.spring(response: 0.38, dampingFraction: 0.78), value: isActive)
+                                    .frame(width: isActive ? 20 : 6, height: 6)
+                                    .animation(.snappy, value: isActive)
                             }
                             .buttonStyle(.plain)
                             .padding(.vertical, 4)
                         }
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 4)
-                    .glassEffect(.regular, in: Capsule())
                 }
             }
             .onAppear {
@@ -91,13 +86,13 @@ struct BillboardCarouselView: View {
             .task(id: movies.map(\.id)) {
                 guard movies.count > 1 else { return }
                 while !Task.isCancelled {
-                    try? await Task.sleep(for: .seconds(4.8))
+                    try? await Task.sleep(for: .seconds(5.0))
                     guard !Task.isCancelled else { break }
                     guard Date().timeIntervalSince(userInteractedAt) > 4.0 else { continue }
                     let currentID = activeMovieID ?? movies.first?.id
                     if let idx = movies.firstIndex(where: { $0.id == currentID }) {
                         let nextIdx = (idx + 1) % movies.count
-                        withAnimation(.spring(response: 0.55, dampingFraction: 0.85)) {
+                        withAnimation(.spring(response: 0.5, dampingFraction: 0.86)) {
                             activeMovieID = movies[nextIdx].id
                         }
                     }
@@ -107,179 +102,147 @@ struct BillboardCarouselView: View {
     }
 }
 
-// MARK: - Individual Hero Billboard Slide
+// MARK: - Apple Spotlight Hero Card (Inspired by LoL Tracker SpotlightCardView)
 
-private struct BillboardSlideCard: View {
+private struct AppleSpotlightCard: View {
     let movie: Movie
     let tagLabel: String
-    let tagIcon: String
     let destination: MovieDestination
     let namespace: Namespace.ID
     let onSelect: () -> Void
 
     @Environment(AppStore.self) private var store
+    @Environment(\.colorScheme) private var colorScheme
 
     private var isFavorite: Bool {
         store.isFavorite(movie.url)
     }
 
+    private var metadataLine: String {
+        var parts: [String] = [tagLabel]
+        if movie.isVietsub { parts.append("Vietsub") }
+        parts.append(movie.resolutionTag)
+        if let view = movie.view, !view.isEmpty {
+            parts.append("\(view) lượt xem")
+        }
+        return parts.joined(separator: " · ")
+    }
+
     var body: some View {
-        ZStack {
-            // Backdrop Poster Image
-            CachedAsyncImage(urlString: movie.thumbnail, contentMode: .fill)
-                .frame(height: 315)
-                .frame(maxWidth: .infinity)
-                .clipped()
+        VStack(spacing: 0) {
+            // 1. Clean Unobstructed Hero Artwork bleeding smoothly into card surface
+            ZStack(alignment: .top) {
+                Color.clear
+                    .frame(height: 205)
+                    .overlay {
+                        CachedAsyncImage(urlString: movie.thumbnail, contentMode: .fill, maxPixelSize: 1080)
+                    }
+                    .clipped()
 
-            // Top Vignette
-            VStack {
                 LinearGradient(
-                    colors: [.black.opacity(0.55), .clear],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(height: 92)
-                Spacer()
-            }
-
-            // Bottom Cinematic Gradient
-            VStack {
-                Spacer()
-                LinearGradient(
-                    stops: [
-                        .init(color: .clear, location: 0.0),
-                        .init(color: Color(hex: "#08090C").opacity(0.32), location: 0.32),
-                        .init(color: Color(hex: "#08090C").opacity(0.76), location: 0.68),
-                        .init(color: Color(hex: "#08090C").opacity(0.95), location: 1.0)
+                    colors: [
+                        Color.black.opacity(0.22),
+                        Color.clear,
+                        Color(uiColor: .secondarySystemGroupedBackground).opacity(0.55),
+                        Color(uiColor: .secondarySystemGroupedBackground)
                     ],
                     startPoint: .top,
                     endPoint: .bottom
                 )
-                .frame(height: 235)
-            }
+                .frame(height: 205)
 
-            // Overlay Content
-            VStack(alignment: .leading, spacing: 0) {
-                // Top Glass Accessory Bar
-                HStack(alignment: .center, spacing: 8) {
-                    GlassEffectContainer(spacing: 8) {
-                        HStack(spacing: 7) {
-                            MediaGlassBadge(
-                                text: tagLabel,
-                                icon: tagIcon,
-                                tintColor: store.accentColor.opacity(0.55),
-                                textColor: .white
-                            )
+                // Minimal Clear Liquid Glass Overlay Controls (Top only)
+                GlassEffectContainer(spacing: 8) {
+                    HStack(spacing: 8) {
+                        if let code = movie.code, !code.isEmpty {
+                            Text(code)
+                                .font(.caption.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(Color.white)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .glassEffect(.clear.tint(Color.black.opacity(0.32)), in: Capsule())
+                        }
 
-                            if let code = movie.code, !code.isEmpty {
-                                MediaGlassBadge(
-                                    text: code,
-                                    tintColor: .black.opacity(0.32),
-                                    textColor: .white
+                        Spacer()
+
+                        Button {
+                            withAnimation(.snappy) {
+                                _ = store.toggleFavorite(movie)
+                            }
+                        } label: {
+                            Image(systemName: isFavorite ? "heart.fill" : "heart")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(isFavorite ? AppDesign.heartPink : Color.white)
+                                .symbolEffect(.bounce, value: isFavorite)
+                                .frame(width: 32, height: 32)
+                                .glassEffect(
+                                    isFavorite
+                                        ? Glass.clear.tint(AppDesign.heartPink.opacity(0.35)).interactive()
+                                        : Glass.clear.interactive(),
+                                    in: Circle()
                                 )
-                            }
                         }
+                        .buttonStyle(.plain)
                     }
-
-                    Spacer(minLength: 8)
-
-                    Button {
-                        withAnimation(.spring(response: 0.35, dampingFraction: 0.65)) {
-                            _ = store.toggleFavorite(movie)
-                        }
-                    } label: {
-                        Image(systemName: isFavorite ? "heart.fill" : "heart")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(isFavorite ? AppDesign.heartPink : Color.white)
-                            .symbolEffect(.bounce, value: isFavorite)
-                            .frame(width: 38, height: 38)
-                            .glassEffect(
-                                isFavorite
-                                    ? Glass.clear.tint(AppDesign.heartPink.opacity(0.35)).interactive()
-                                    : Glass.clear.interactive(),
-                                in: Circle()
-                            )
-                    }
-                    .buttonStyle(.plain)
                 }
+                .padding(12)
+            }
 
-                Spacer()
+            // 2. Clean Apple Surface Details & Liquid Glass Buttons
+            VStack(alignment: .leading, spacing: 10) {
+                Text(metadataLine)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(store.accentColor)
+                    .lineLimit(1)
 
-                // Bottom Content Block
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 6) {
-                        if movie.isVietsub {
-                            MediaGlassBadge(
-                                text: "VIETSUB",
-                                icon: "captions.bubble.fill",
-                                tintColor: AppDesign.vietsubGold.opacity(0.38),
-                                textColor: AppDesign.vietsubGold
-                            )
+                Text(movie.title)
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, minHeight: 42, alignment: .topLeading)
+
+                GlassEffectContainer(spacing: 10) {
+                    HStack(spacing: 10) {
+                        Button {
+                            HapticEngine.selection()
+                            onSelect()
+                        } label: {
+                            Label("Xem ngay", systemImage: "play.fill")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 3)
                         }
+                        .buttonStyle(.glassProminent)
+                        .tint(store.accentColor)
 
-                        MediaGlassBadge(
-                            text: movie.resolutionTag,
-                            tintColor: .white.opacity(0.14),
-                            textColor: .white
-                        )
-
-                        if let view = movie.view, !view.isEmpty {
-                            MediaGlassBadge(
-                                text: view,
-                                icon: "eye.fill",
-                                tintColor: .black.opacity(0.25),
-                                textColor: .white.opacity(0.92)
-                            )
+                        Button {
+                            HapticEngine.selection()
+                            onSelect()
+                        } label: {
+                            Label("Chi tiết", systemImage: "info.circle")
+                                .font(.subheadline.weight(.medium))
+                                .padding(.vertical, 3)
+                                .padding(.horizontal, 6)
                         }
-                    }
-
-                    Text(movie.title)
-                        .font(.title3.weight(.bold))
-                        .foregroundStyle(.white)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                        .shadow(color: .black.opacity(0.45), radius: 6, y: 2)
-
-                    // Native iOS 26 Liquid Glass CTA Row
-                    GlassEffectContainer(spacing: 10) {
-                        HStack(spacing: 10) {
-                            Button {
-                                HapticEngine.selection()
-                                onSelect()
-                            } label: {
-                                Label("Xem ngay", systemImage: "play.fill")
-                                    .font(.subheadline.weight(.bold))
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 4)
-                            }
-                            .buttonStyle(.glassProminent)
-                            .tint(store.accentColor)
-
-                            Button {
-                                HapticEngine.selection()
-                                onSelect()
-                            } label: {
-                                Label("Chi tiết", systemImage: "info.circle")
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(.white)
-                                    .padding(.vertical, 4)
-                                    .padding(.horizontal, 6)
-                            }
-                            .buttonStyle(.glass)
-                        }
+                        .buttonStyle(.glass)
                     }
                 }
             }
-            .padding(16)
+            .padding(.horizontal, 14)
+            .padding(.bottom, 14)
+            .padding(.top, 2)
         }
-        .frame(height: 315)
-        .clipShape(RoundedRectangle(cornerRadius: AppDesign.billboardCornerRadius, style: .continuous))
+        .background(Color(uiColor: .secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: AppDesign.spotlightCornerRadius, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: AppDesign.billboardCornerRadius, style: .continuous)
-                .strokeBorder(.white.opacity(0.18), lineWidth: 0.9)
+            RoundedRectangle(cornerRadius: AppDesign.spotlightCornerRadius, style: .continuous)
+                .stroke(
+                    colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06),
+                    lineWidth: 0.5
+                )
         )
-        .shadow(color: .black.opacity(0.32), radius: 18, x: 0, y: 10)
-        .contentShape(RoundedRectangle(cornerRadius: AppDesign.billboardCornerRadius, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: AppDesign.spotlightCornerRadius, style: .continuous))
         .onTapGesture {
             HapticEngine.selection()
             onSelect()

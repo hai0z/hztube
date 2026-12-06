@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SearchView: View {
     @Environment(AppStore.self) private var store
+    @Environment(\.colorScheme) private var colorScheme
     @Namespace private var zoomNamespace
 
     @State private var path = NavigationPath()
@@ -31,13 +32,14 @@ struct SearchView: View {
                 } else if isLoading && movies.isEmpty {
                     ScrollView {
                         MovieGridSkeletonView(count: 8)
-                            .padding(.top, 14)
+                            .padding(.top, 12)
                     }
+                    .background(CinemaAmbientBackground(theme: store.theme))
                 } else if movies.isEmpty {
                     ContentUnavailableView {
                         Label("Không tìm thấy kết quả", systemImage: "magnifyingglass")
                     } description: {
-                        Text("Không có video nào khớp với \"\(activeKeyword)\". Hãy thử tìm theo mã phim (VD: SSIS-088) hoặc tên diễn viên khác.")
+                        Text("Không có video nào khớp với \"\(activeKeyword)\". Hãy thử mã phim (VD: SSIS-088) hoặc tên diễn viên khác.")
                     } actions: {
                         Button {
                             resetSearch()
@@ -47,17 +49,18 @@ struct SearchView: View {
                         .buttonStyle(.glassProminent)
                         .tint(store.accentColor)
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(CinemaAmbientBackground(theme: store.theme))
                 } else {
                     searchResultsGrid
                 }
             }
-            .background(Color(.systemGroupedBackground))
             .navigationTitle("Tìm kiếm")
             .navigationBarTitleDisplayMode(.large)
             .searchable(
                 text: $query,
                 placement: .automatic,
-                prompt: "Tìm theo mã phim, diễn viên..."
+                prompt: "Tìm mã phim, diễn viên…"
             )
             .onSubmit(of: .search) {
                 Task { await executeSearch(query) }
@@ -77,7 +80,7 @@ struct SearchView: View {
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    IncognitoToolbarButton(showLabel: false)
+                    IncognitoToolbarButton()
                 }
             }
             .navigationDestination(for: MovieDestination.self) { dest in
@@ -103,196 +106,165 @@ struct SearchView: View {
         }
     }
 
-    // MARK: - Discovery & Recent Searches Hub
+    // MARK: - Apple Native Inset-Grouped Discovery Hub
 
     private var discoveryHubView: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                // Recent Searches
-                if !store.recentSearches.isEmpty {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack {
-                            Label("Tìm kiếm gần đây", systemImage: "clock")
-                                .font(.headline)
-                                .foregroundStyle(.primary)
-                            Spacer()
-                            Button("Xóa lịch sử") {
-                                withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-                                    store.clearRecentSearches()
-                                }
-                            }
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(store.accentColor)
-                        }
-
-                        FlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
-                            ForEach(store.recentSearches, id: \.self) { term in
-                                Button {
-                                    Task { await executeSearch(term) }
-                                } label: {
-                                    HStack(spacing: 5) {
-                                        Image(systemName: "clock.arrow.circlepath")
-                                            .font(.caption2.weight(.semibold))
-                                            .foregroundStyle(.secondary)
-                                        Text(term)
-                                            .font(.subheadline.weight(.medium))
-                                            .foregroundStyle(.primary)
-                                    }
-                                    .padding(.horizontal, 13)
-                                    .padding(.vertical, 8)
-                                    .glassEffect(.regular.interactive(), in: Capsule())
-                                }
-                                .buttonStyle(.plain)
-                                .contextMenu {
-                                    Button(role: .destructive) {
-                                        store.removeRecentSearch(term)
-                                    } label: {
-                                        Label("Xóa từ khóa này", systemImage: "trash")
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Hot Trending Tags
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        HStack(spacing: 6) {
-                            Image(systemName: "flame.fill")
-                                .foregroundStyle(store.accentColor)
-                            Text("Từ khóa nổi bật")
-                                .font(.headline)
-                            Text("HOT")
-                                .font(.system(size: 9.5, weight: .black, design: .rounded))
-                                .foregroundStyle(store.accentColor)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2.5)
-                                .background(store.accentColor.opacity(0.16), in: Capsule())
-                        }
-                        Spacer()
+        List {
+            // Recent Searches (Native swipe-to-delete rows!)
+            if !store.recentSearches.isEmpty {
+                Section {
+                    ForEach(store.recentSearches, id: \.self) { term in
                         Button {
-                            Task { await loadTrendingTags(force: true) }
+                            Task { await executeSearch(term) }
                         } label: {
-                            Label("Làm mới", systemImage: "arrow.clockwise")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(store.accentColor)
-                        }
-                        .disabled(isLoadingTags)
-                    }
-
-                    if isLoadingTags && trendingTags.isEmpty {
-                        HStack(spacing: 10) {
-                            ProgressView()
-                                .controlSize(.small)
-                            Text("Đang tải từ khóa nổi bật...")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(.vertical, 6)
-                    } else if trendingTags.isEmpty {
-                        Button {
-                            Task { await loadTrendingTags(force: true) }
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: "icloud.slash")
-                                Text("Chưa thể tải từ khóa trực tuyến. Chạm để thử lại")
-                                    .font(.footnote.weight(.medium))
+                            HStack(spacing: 10) {
+                                Image(systemName: "clock")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                Text(term)
+                                    .foregroundStyle(.primary)
+                                Spacer()
+                                Image(systemName: "arrow.up.left")
+                                    .font(.caption)
+                                    .foregroundStyle(.tertiary)
                             }
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                            .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                    } else {
-                        FlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
-                            ForEach(trendingTags) { item in
-                                Button {
-                                    Task { await executeSearch(item.name) }
-                                } label: {
-                                    HStack(spacing: 3) {
-                                        Text("#")
-                                            .font(.subheadline.weight(.heavy))
-                                            .foregroundStyle(store.accentColor)
-                                        Text(item.name)
-                                            .font(.subheadline.weight(.medium))
-                                            .foregroundStyle(.primary)
-                                    }
-                                    .padding(.horizontal, 13)
-                                    .padding(.vertical, 8)
-                                    .glassEffect(.regular.interactive(), in: Capsule())
-                                }
-                                .buttonStyle(.plain)
-                                .contextMenu {
-                                    Button {
-                                        Task { await executeSearch(item.name) }
-                                    } label: {
-                                        Label("Tìm kiếm \"\(item.name)\"", systemImage: "magnifyingglass")
-                                    }
-                                    Button {
-                                        path.append(TagDestination(name: item.name, slug: item.slug))
-                                    } label: {
-                                        Label("Xem bộ sưu tập thẻ #\(item.name)", systemImage: "tag.fill")
-                                    }
-                                }
+                        .swipeActions(edge: .trailing) {
+                            Button(role: .destructive) {
+                                store.removeRecentSearch(term)
+                            } label: {
+                                Label("Xóa", systemImage: "trash")
                             }
                         }
                     }
-                }
-
-                // Studio Codes
-                VStack(alignment: .leading, spacing: 12) {
-                    Label("Mã Hãng Phim Phổ Biến", systemImage: "film")
-                        .font(.headline)
-                        .foregroundStyle(.primary)
-
-                    FlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
-                        ForEach(popularCodes, id: \.self) { code in
-                            Button {
-                                Task { await executeSearch(code) }
-                            } label: {
-                                Text(code)
-                                    .font(.subheadline.weight(.heavy))
-                                    .tracking(0.5)
-                                    .foregroundStyle(store.accentColor)
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 8)
-                                    .glassEffect(.regular.interactive(), in: Capsule())
+                } header: {
+                    HStack {
+                        Text("Tìm kiếm gần đây")
+                        Spacer()
+                        Button("Xóa") {
+                            withAnimation(.snappy) {
+                                store.clearRecentSearches()
                             }
-                            .buttonStyle(.plain)
                         }
-                    }
-                }
-
-                // Popular Topics
-                VStack(alignment: .leading, spacing: 12) {
-                    Label("Chủ Đề & Thể Loại HOT", systemImage: "sparkles")
-                        .font(.headline)
-                        .foregroundStyle(.primary)
-
-                    FlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
-                        ForEach(popularTopics, id: \.self) { topic in
-                            Button {
-                                Task { await executeSearch(topic) }
-                            } label: {
-                                Text("#\(topic)")
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(.primary)
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 8)
-                                    .glassEffect(.regular.interactive(), in: Capsule())
-                            }
-                            .buttonStyle(.plain)
-                        }
+                        .font(.caption.weight(.semibold))
+                        .textCase(nil)
+                        .foregroundStyle(store.accentColor)
                     }
                 }
             }
-            .padding(.horizontal, AppDesign.horizontalPadding)
-            .padding(.top, 8)
-            .padding(.bottom, 32)
+
+            // Trending Tags from Website
+            Section {
+                if isLoadingTags && trendingTags.isEmpty {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("Đang tải từ khóa nổi bật…")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                } else if trendingTags.isEmpty {
+                    Button {
+                        Task { await loadTrendingTags(force: true) }
+                    } label: {
+                        Label("Không tải được từ khóa. Chạm để thử lại", systemImage: "arrow.clockwise")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                } else {
+                    FlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
+                        ForEach(trendingTags) { item in
+                            Button {
+                                Task { await executeSearch(item.name) }
+                            } label: {
+                                HStack(spacing: 2.5) {
+                                    Text("#")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(store.accentColor)
+                                    Text(item.name)
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundStyle(.primary)
+                                }
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 6)
+                                .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .contextMenu {
+                                Button {
+                                    Task { await executeSearch(item.name) }
+                                } label: {
+                                    Label("Tìm kiếm \"\(item.name)\"", systemImage: "magnifyingglass")
+                                }
+                                Button {
+                                    path.append(TagDestination(name: item.name, slug: item.slug))
+                                } label: {
+                                    Label("Xem bộ sưu tập #\(item.name)", systemImage: "tag")
+                                }
+                            }
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+            } header: {
+                HStack {
+                    Text("Từ khóa nổi bật")
+                    Spacer()
+                    Button("Làm mới") {
+                        Task { await loadTrendingTags(force: true) }
+                    }
+                    .font(.caption.weight(.semibold))
+                    .textCase(nil)
+                    .foregroundStyle(store.accentColor)
+                    .disabled(isLoadingTags)
+                }
+            }
+
+            // Popular Studio Codes
+            Section("Mã hãng phim phổ biến") {
+                FlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
+                    ForEach(popularCodes, id: \.self) { code in
+                        Button {
+                            Task { await executeSearch(code) }
+                        } label: {
+                            Text(code)
+                                .font(.caption.weight(.bold).monospaced())
+                                .foregroundStyle(store.accentColor)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(store.accentColor.opacity(0.14), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+
+            // Popular Topics
+            Section("Chủ đề & Thể loại") {
+                FlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
+                    ForEach(popularTopics, id: \.self) { topic in
+                        Button {
+                            Task { await executeSearch(topic) }
+                        } label: {
+                            Text(topic)
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(.primary)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
         }
-        .scrollIndicators(.hidden)
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(CinemaAmbientBackground(theme: store.theme))
         .scrollEdgeEffectStyle(.soft, for: .all)
         .refreshable {
             await loadTrendingTags(force: true)
@@ -304,12 +276,12 @@ struct SearchView: View {
     private var searchResultsGrid: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
-                Text("Tìm thấy \(Text("\(movies.count)+").fontWeight(.bold).foregroundStyle(store.accentColor)) phim cho \"\(activeKeyword)\"")
-                    .font(.subheadline)
+                Text("Tìm thấy \(Text("\(movies.count)+").fontWeight(.semibold).foregroundStyle(store.accentColor)) phim cho \"\(activeKeyword)\"")
+                    .font(.footnote)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, AppDesign.horizontalPadding)
 
-                LazyVGrid(columns: gridColumns, spacing: 16) {
+                LazyVGrid(columns: gridColumns, spacing: 14) {
                     ForEach(Array(movies.enumerated()), id: \.element.id) { index, movie in
                         let tid = "search-\(activeKeyword)-\(movie.url)"
                         MovieCardView(
@@ -332,16 +304,17 @@ struct SearchView: View {
                     HStack {
                         Spacer()
                         ProgressView()
-                            .padding(.vertical, 16)
+                            .padding(.vertical, 14)
                         Spacer()
                     }
                 }
             }
-            .padding(.top, 6)
-            .padding(.bottom, 32)
+            .padding(.top, 4)
+            .padding(.bottom, 28)
         }
         .scrollIndicators(.hidden)
         .scrollEdgeEffectStyle(.soft, for: .all)
+        .background(CinemaAmbientBackground(theme: store.theme))
         .refreshable {
             await executeSearch(activeKeyword)
         }

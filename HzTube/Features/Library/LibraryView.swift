@@ -7,19 +7,11 @@ private enum LibrarySegment: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var title: String {
+    var sectionTitle: String {
         switch self {
-        case .continueWatching: return "Đang xem"
-        case .favorites: return "Yêu thích"
-        case .history: return "Đã xem"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .continueWatching: return "play.circle.fill"
-        case .favorites: return "heart.fill"
-        case .history: return "clock.fill"
+        case .continueWatching: return "Đang xem dở"
+        case .favorites: return "Phim yêu thích"
+        case .history: return "Lịch sử đã xem"
         }
     }
 
@@ -42,11 +34,11 @@ private enum LibrarySegment: String, CaseIterable, Identifiable {
     var emptyDescription: String {
         switch self {
         case .continueWatching:
-            return "Khi bạn xem bất kỳ video nào, tiến trình phát sẽ được tự động ghi nhớ tại đây để bạn xem tiếp bất cứ lúc nào."
+            return "Tiến trình xem sẽ tự động lưu lại để bạn xem tiếp bất cứ lúc nào."
         case .favorites:
-            return "Nhấn nút 'Yêu thích' khi xem bất kỳ video nào để thêm vào bộ sưu tập cá nhân của bạn."
+            return "Chạm biểu tượng trái tim trên bất kỳ video nào để lưu vào đây."
         case .history:
-            return "Các bộ phim bạn đã xem sẽ được tự động lưu lại tại đây để tiếp tục theo dõi thuận tiện."
+            return "Các video bạn đã mở xem sẽ hiển thị tại đây."
         }
     }
 }
@@ -54,16 +46,10 @@ private enum LibrarySegment: String, CaseIterable, Identifiable {
 struct LibraryView: View {
     @Environment(AppStore.self) private var store
     @Namespace private var zoomNamespace
-    @Namespace private var segmentNamespace
 
     @State private var path = NavigationPath()
     @State private var activeSegment: LibrarySegment = .continueWatching
-    @State private var showClearAlert = false
-
-    private let gridColumns = [
-        GridItem(.flexible(), spacing: 12),
-        GridItem(.flexible(), spacing: 12)
-    ]
+    @State private var clearTarget: LibrarySegment?
 
     private var currentMovies: [Movie] {
         switch activeSegment {
@@ -76,105 +62,89 @@ struct LibraryView: View {
         }
     }
 
-    private func count(for segment: LibrarySegment) -> Int {
-        switch segment {
-        case .continueWatching: return store.continueWatching.count
-        case .favorites: return store.favorites.count
-        case .history: return store.history.count
-        }
-    }
-
-    private var statusSummary: String {
-        switch activeSegment {
-        case .continueWatching: return "Đang có \(store.continueWatching.count) video xem dở"
-        case .favorites: return "Đang lưu \(store.favorites.count) video yêu thích"
-        case .history: return "Đã xem \(store.history.count) video gần đây"
-        }
-    }
-
     var body: some View {
         NavigationStack(path: $path) {
-            VStack(spacing: 0) {
-                // Liquid Glass Morphing Segmented Switcher
-                liquidGlassSegmentControl
-                    .padding(.horizontal, AppDesign.horizontalPadding)
-                    .padding(.top, 6)
-                    .padding(.bottom, 12)
+            List {
+                // Section 1: Apple Reminders × Home 2x2 Stat Tiles (Inspired by LoL Tracker RadarPanelView)
+                Section {
+                    libraryStatGrid
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                }
 
-                if currentMovies.isEmpty {
-                    ContentUnavailableView {
-                        Label(activeSegment.emptyTitle, systemImage: activeSegment.emptySymbol)
-                    } description: {
-                        Text(activeSegment.emptyDescription)
-                    } actions: {
-                        Button {
-                            HapticEngine.selection()
-                            store.selectedTab = .explore
-                        } label: {
-                            Label("Khám phá phim ngay", systemImage: "safari.fill")
-                        }
-                        .buttonStyle(.glassProminent)
-                        .tint(store.accentColor)
-                    }
-                    .frame(maxHeight: .infinity)
-                } else {
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 14) {
-                            // Sub-bar: Status & Clear Action
-                            HStack {
-                                Text(statusSummary)
-                                    .font(.footnote.weight(.semibold))
-                                    .foregroundStyle(.secondary)
-
-                                Spacer()
-
-                                if activeSegment != .favorites {
-                                    Button {
-                                        HapticEngine.notification(.warning)
-                                        showClearAlert = true
-                                    } label: {
-                                        Label(
-                                            activeSegment == .continueWatching ? "Xóa danh sách" : "Xóa lịch sử",
-                                            systemImage: "trash"
-                                        )
-                                        .font(.caption.weight(.bold))
-                                        .foregroundStyle(store.accentColor)
-                                        .padding(.horizontal, 11)
-                                        .padding(.vertical, 6)
-                                        .glassEffect(.regular.interactive(), in: Capsule())
-                                    }
-                                    .buttonStyle(.plain)
-                                }
+                // Section 2: Native Inset-Grouped Media Rows with Swipe Actions
+                Section {
+                    if currentMovies.isEmpty {
+                        ContentUnavailableView {
+                            Label(activeSegment.emptyTitle, systemImage: activeSegment.emptySymbol)
+                        } description: {
+                            Text(activeSegment.emptyDescription)
+                        } actions: {
+                            Button {
+                                HapticEngine.selection()
+                                store.selectedTab = .explore
+                            } label: {
+                                Label("Khám phá ngay", systemImage: "safari")
                             }
-                            .padding(.horizontal, AppDesign.horizontalPadding)
-
-                            LazyVGrid(columns: gridColumns, spacing: 16) {
-                                ForEach(currentMovies) { movie in
-                                    let tid = "library-\(activeSegment.rawValue)-\(movie.url)"
-                                    MovieCardView(
-                                        movie: movie,
-                                        transitionID: tid,
-                                        namespace: zoomNamespace
-                                    ) { dest in
-                                        path.append(dest)
-                                    }
-                                }
-                            }
-                            .padding(.horizontal, AppDesign.horizontalPadding)
+                            .buttonStyle(.glassProminent)
+                            .tint(store.accentColor)
                         }
-                        .padding(.top, 4)
-                        .padding(.bottom, 32)
+                        .listRowBackground(Color.clear)
+                    } else {
+                        ForEach(currentMovies) { movie in
+                            libraryRow(for: movie)
+                        }
                     }
-                    .scrollIndicators(.hidden)
-                    .scrollEdgeEffectStyle(.soft, for: .all)
+                } header: {
+                    HStack {
+                        Text(activeSegment.sectionTitle)
+                        Spacer()
+                        Text("\(currentMovies.count)")
+                            .monospacedDigit()
+                            .contentTransition(.numericText())
+                    }
                 }
             }
-            .background(Color(.systemGroupedBackground))
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .background(CinemaAmbientBackground(theme: store.theme))
+            .scrollEdgeEffectStyle(.soft, for: .all)
             .navigationTitle("Thư viện")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    IncognitoToolbarButton(showLabel: true)
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if !store.continueWatching.isEmpty || !store.history.isEmpty || !store.favorites.isEmpty {
+                        Menu {
+                            if !store.continueWatching.isEmpty {
+                                Button(role: .destructive) {
+                                    HapticEngine.notification(.warning)
+                                    clearTarget = .continueWatching
+                                } label: {
+                                    Label("Xóa đang xem (\(store.continueWatching.count))", systemImage: "play.slash")
+                                }
+                            }
+                            if !store.history.isEmpty {
+                                Button(role: .destructive) {
+                                    HapticEngine.notification(.warning)
+                                    clearTarget = .history
+                                } label: {
+                                    Label("Xóa lịch sử (\(store.history.count))", systemImage: "clock.arrow.circlepath")
+                                }
+                            }
+                            if !store.favorites.isEmpty {
+                                Button(role: .destructive) {
+                                    HapticEngine.notification(.warning)
+                                    clearTarget = .favorites
+                                } label: {
+                                    Label("Xóa yêu thích (\(store.favorites.count))", systemImage: "heart.slash")
+                                }
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                        }
+                    }
+
+                    IncognitoToolbarButton()
                 }
             }
             .navigationDestination(for: MovieDestination.self) { dest in
@@ -195,75 +165,313 @@ struct LibraryView: View {
                 )
             }
             .alert(
-                activeSegment == .continueWatching ? "Xóa tiến trình xem" : "Xóa lịch sử xem",
-                isPresented: $showClearAlert
+                clearTargetTitle,
+                isPresented: Binding(
+                    get: { clearTarget != nil },
+                    set: { if !$0 { clearTarget = nil } }
+                )
             ) {
-                Button("Hủy", role: .cancel) {}
+                Button("Hủy", role: .cancel) { clearTarget = nil }
                 Button("Xóa tất cả", role: .destructive) {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-                        if activeSegment == .continueWatching {
-                            store.clearContinueWatching()
-                        } else {
-                            store.clearHistory()
+                    guard let target = clearTarget else { return }
+                    withAnimation(.snappy) {
+                        switch target {
+                        case .continueWatching: store.clearContinueWatching()
+                        case .favorites: store.clearFavorites()
+                        case .history: store.clearHistory()
                         }
                     }
+                    clearTarget = nil
                 }
             } message: {
-                Text(
-                    activeSegment == .continueWatching
-                        ? "Bạn có chắc chắn muốn xóa toàn bộ danh sách đang xem dở không?"
-                        : "Bạn có chắc chắn muốn xóa toàn bộ lịch sử xem không?"
-                )
+                Text("Thao tác này không thể hoàn tác. Bạn có chắc muốn tiếp tục?")
             }
         }
     }
 
-    // MARK: - Liquid Glass Segment Control
+    private var clearTargetTitle: String {
+        switch clearTarget {
+        case .continueWatching: return "Xóa danh sách đang xem"
+        case .favorites: return "Xóa danh sách yêu thích"
+        case .history: return "Xóa lịch sử đã xem"
+        case nil: return ""
+        }
+    }
 
-    private var liquidGlassSegmentControl: some View {
-        GlassEffectContainer(spacing: 6) {
-            HStack(spacing: 6) {
-                ForEach(LibrarySegment.allCases) { segment in
-                    let isSelected = activeSegment == segment
-                    let itemCount = count(for: segment)
+    // MARK: - 2x2 Apple Reminders Stat Tiles
 
-                    Button {
-                        guard activeSegment != segment else { return }
-                        HapticEngine.selection()
-                        withAnimation(.spring(response: 0.38, dampingFraction: 0.78)) {
-                            activeSegment = segment
+    private var libraryStatGrid: some View {
+        VStack(spacing: 11) {
+            HStack(spacing: 11) {
+                segmentTile(
+                    segment: .continueWatching,
+                    icon: "play.fill",
+                    title: "Đang xem",
+                    count: store.continueWatching.count,
+                    subtitle: "Video xem dở",
+                    tint: store.accentColor
+                )
+                segmentTile(
+                    segment: .favorites,
+                    icon: "heart.fill",
+                    title: "Yêu thích",
+                    count: store.favorites.count,
+                    subtitle: "Bộ sưu tập",
+                    tint: AppDesign.heartPink
+                )
+            }
+
+            HStack(spacing: 11) {
+                segmentTile(
+                    segment: .history,
+                    icon: "clock.fill",
+                    title: "Lịch sử",
+                    count: store.history.count,
+                    subtitle: "Xem gần đây",
+                    tint: AppDesign.vietsubGold
+                )
+                incognitoStatusTile
+            }
+        }
+    }
+
+    private func segmentTile(
+        segment: LibrarySegment,
+        icon: String,
+        title: String,
+        count: Int,
+        subtitle: String,
+        tint: Color
+    ) -> some View {
+        let selected = activeSegment == segment
+        return Button {
+            HapticEngine.selection()
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
+                activeSegment = segment
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .center) {
+                    Image(systemName: icon)
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(selected ? tint : Color.white)
+                        .frame(width: 32, height: 32)
+                        .background(selected ? Color.white : tint)
+                        .clipShape(Circle())
+
+                    Spacer()
+
+                    Text("\(count)")
+                        .font(.system(size: 28, weight: .bold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(selected ? Color.white : Color.primary)
+                        .contentTransition(.numericText())
+                        .animation(.snappy, value: count)
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(selected ? Color.white : Color.primary)
+                        .lineLimit(1)
+
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(selected ? Color.white.opacity(0.82) : Color.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, minHeight: 102, alignment: .leading)
+            .background(selected ? tint : Color(uiColor: .secondarySystemGroupedBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var incognitoStatusTile: some View {
+        let active = store.isIncognito
+        return Button {
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
+                store.toggleIncognito()
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .center) {
+                    Image(systemName: active ? "eye.slash.fill" : "eyeglasses")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(active ? AppDesign.incognitoPurple : Color.white)
+                        .frame(width: 32, height: 32)
+                        .background(active ? Color.white : AppDesign.incognitoPurple)
+                        .clipShape(Circle())
+                        .symbolEffect(.bounce, value: active)
+
+                    Spacer()
+
+                    Text(active ? "BẬT" : "TẮT")
+                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .foregroundStyle(active ? Color.white : Color.secondary)
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Ẩn danh")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(active ? Color.white : Color.primary)
+                        .lineLimit(1)
+
+                    Text(active ? "Không lưu lịch sử" : "Chạm để bật nhanh")
+                        .font(.caption)
+                        .foregroundStyle(active ? Color.white.opacity(0.82) : Color.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, minHeight: 102, alignment: .leading)
+            .background(active ? AppDesign.incognitoPurple : Color(uiColor: .secondarySystemGroupedBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Apple Native Media Row with Faded Trailing Poster + Dual Swipe Actions
+
+    private func libraryRow(for movie: Movie) -> some View {
+        let tid = "library-\(activeSegment.rawValue)-\(movie.url)"
+        let destination = MovieDestination(movie: movie, transitionID: tid)
+        let progress = store.watchProgress(for: movie.url)
+        let isFav = store.isFavorite(movie.url)
+
+        return Button {
+            HapticEngine.selection()
+            path.append(destination)
+        } label: {
+            HStack(spacing: 12) {
+                // Crisp 16:10 Thumbnail
+                ZStack(alignment: .bottom) {
+                    Color.clear
+                        .frame(width: 96, height: 60)
+                        .overlay {
+                            CachedAsyncImage(urlString: movie.thumbnail, contentMode: .fill, maxPixelSize: 320)
                         }
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: segment.symbol)
-                                .font(.caption.weight(.bold))
-                            Text(segment.title)
-                                .font(.caption.weight(isSelected ? .bold : .semibold))
-                                .lineLimit(1)
-                            Text("\(itemCount)")
-                                .font(.system(size: 10, weight: .heavy, design: .rounded))
-                                .contentTransition(.numericText())
-                                .padding(.horizontal, 5.5)
-                                .padding(.vertical, 1.5)
-                                .background(
-                                    isSelected ? Color.white.opacity(0.24) : store.accentColor.opacity(0.16),
-                                    in: Capsule()
-                                )
-                                .foregroundStyle(isSelected ? Color.white : store.accentColor)
-                        }
-                        .foregroundStyle(isSelected ? Color.white : Color.primary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .padding(.horizontal, 6)
-                        .glassEffect(
-                            isSelected
-                                ? Glass.regular.tint(store.accentColor).interactive()
-                                : Glass.regular.interactive(),
-                            in: Capsule()
-                        )
-                        .glassEffectID(segment.rawValue, in: segmentNamespace)
+                        .clipped()
+
+                    if let progress {
+                        ProgressView(value: progress.clampedProgress)
+                            .progressViewStyle(.linear)
+                            .tint(store.accentColor)
+                            .scaleEffect(x: 1, y: 0.75, anchor: .bottom)
                     }
-                    .buttonStyle(.plain)
+                }
+                .frame(width: 96, height: 60)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(Color.white.opacity(0.10), lineWidth: 0.5)
+                )
+
+                // Metadata
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(movie.title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(2)
+
+                    HStack(spacing: 6) {
+                        if let code = movie.code, !code.isEmpty {
+                            Text(code)
+                                .font(.caption2.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(store.accentColor)
+                        }
+                        if let progress {
+                            Text("· \(progress.remainingText)")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        } else if let view = movie.view, !view.isEmpty {
+                            Text("· \(view)")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .lineLimit(1)
+                }
+
+                Spacer(minLength: 4)
+
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.vertical, 3)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .matchedTransitionSource(id: tid, in: zoomNamespace)
+        .listRowBackground(
+            ZStack(alignment: .trailing) {
+                Color(uiColor: .secondarySystemGroupedBackground)
+                if let thumb = movie.thumbnail, !thumb.isEmpty {
+                    Color.clear
+                        .frame(width: 180)
+                        .overlay {
+                            CachedAsyncImage(urlString: thumb, contentMode: .fill, maxPixelSize: 320)
+                                .opacity(0.18)
+                        }
+                        .clipped()
+                        .overlay(
+                            LinearGradient(
+                                stops: [
+                                    .init(color: Color(uiColor: .secondarySystemGroupedBackground), location: 0.0),
+                                    .init(color: Color(uiColor: .secondarySystemGroupedBackground).opacity(0.55), location: 0.42),
+                                    .init(color: Color.clear, location: 0.90)
+                                ],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                }
+            }
+        )
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            Button {
+                withAnimation(.snappy) {
+                    _ = store.toggleFavorite(movie)
+                }
+            } label: {
+                Label(isFav ? "Bỏ thích" : "Yêu thích", systemImage: isFav ? "heart.slash.fill" : "heart.fill")
+            }
+            .tint(AppDesign.heartPink)
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button(role: .destructive) {
+                withAnimation(.snappy) {
+                    switch activeSegment {
+                    case .continueWatching:
+                        store.removeContinueWatching(movieURL: movie.url)
+                    case .favorites:
+                        _ = store.toggleFavorite(movie)
+                    case .history:
+                        store.removeFromHistory(movieURL: movie.url)
+                    }
+                }
+            } label: {
+                Label("Xóa", systemImage: "trash")
+            }
+        }
+        .contextMenu {
+            Button {
+                path.append(destination)
+            } label: {
+                Label("Xem ngay", systemImage: "play.fill")
+            }
+
+            Button {
+                _ = store.toggleFavorite(movie)
+            } label: {
+                Label(isFav ? "Bỏ yêu thích" : "Lưu yêu thích", systemImage: isFav ? "heart.slash" : "heart.fill")
+            }
+
+            if let shareURL = URL(string: movie.url) {
+                ShareLink(item: shareURL, subject: Text(movie.title)) {
+                    Label("Chia sẻ", systemImage: "square.and.arrow.up")
                 }
             }
         }

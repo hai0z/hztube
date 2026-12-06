@@ -9,6 +9,7 @@ struct MovieCardView: View {
     var onOpen: ((MovieDestination) -> Void)? = nil
 
     @Environment(AppStore.self) private var store
+    @Environment(\.colorScheme) private var colorScheme
 
     private var isFavorite: Bool {
         store.isFavorite(movie.url)
@@ -35,7 +36,7 @@ struct MovieCardView: View {
             }
 
             Button {
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.72)) {
+                withAnimation(.snappy) {
                     _ = store.toggleFavorite(movie)
                 }
             } label: {
@@ -49,7 +50,7 @@ struct MovieCardView: View {
                 ShareLink(
                     item: shareURL,
                     subject: Text(movie.title),
-                    message: Text("\(movie.title) — Xem trên hztv+")
+                    message: Text("\(movie.title) — HzTube")
                 ) {
                     Label("Chia sẻ video", systemImage: "square.and.arrow.up")
                 }
@@ -59,51 +60,53 @@ struct MovieCardView: View {
 
     private var cardContent: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // 16:10 Media Poster
+            // Single-pass 16:10 Poster (Zero GeometryReader for 120Hz scrolling)
             ZStack {
-                CachedAsyncImage(urlString: movie.thumbnail, contentMode: .fill)
+                Color.clear
                     .aspectRatio(16 / 10, contentMode: .fit)
+                    .overlay {
+                        CachedAsyncImage(urlString: movie.thumbnail, contentMode: .fill, maxPixelSize: 480)
+                    }
+                    .clipped()
 
-                // Readability Gradient
+                // Subtle bottom readability gradient
                 LinearGradient(
                     stops: [
-                        .init(color: .black.opacity(0.28), location: 0.0),
-                        .init(color: .clear, location: 0.32),
-                        .init(color: .black.opacity(0.18), location: 0.62),
-                        .init(color: .black.opacity(0.76), location: 1.0)
+                        .init(color: Color.black.opacity(0.20), location: 0.0),
+                        .init(color: Color.clear, location: 0.35),
+                        .init(color: Color.black.opacity(0.68), location: 1.0)
                     ],
                     startPoint: .top,
                     endPoint: .bottom
                 )
 
-                // Top & Bottom Floating Glass Badges
+                // Restrained Overlay Controls (Clear Liquid Glass only on top media controls)
                 VStack {
                     HStack(alignment: .center, spacing: 6) {
                         if let code = movie.code, !code.isEmpty {
                             Text(code)
-                                .font(.system(size: 10, weight: .heavy, design: .rounded))
-                                .tracking(0.4)
-                                .foregroundStyle(.white)
+                                .font(.caption2.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(Color.white)
                                 .padding(.horizontal, 7)
-                                .padding(.vertical, 3.5)
-                                .glassEffect(.clear.tint(.black.opacity(0.35)), in: Capsule())
+                                .padding(.vertical, 3)
+                                .glassEffect(.clear.tint(Color.black.opacity(0.30)), in: Capsule())
                         }
 
                         Spacer(minLength: 4)
 
                         Button {
-                            withAnimation(.spring(response: 0.35, dampingFraction: 0.65)) {
+                            withAnimation(.snappy) {
                                 _ = store.toggleFavorite(movie)
                             }
                         } label: {
                             Image(systemName: isFavorite ? "heart.fill" : "heart")
-                                .font(.system(size: 12, weight: .bold))
+                                .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(isFavorite ? AppDesign.heartPink : Color.white)
                                 .symbolEffect(.bounce, value: isFavorite)
-                                .frame(width: 28, height: 28)
+                                .frame(width: 26, height: 26)
                                 .glassEffect(
                                     isFavorite
-                                        ? Glass.clear.tint(AppDesign.heartPink.opacity(0.35)).interactive()
+                                        ? Glass.clear.tint(AppDesign.heartPink.opacity(0.32)).interactive()
                                         : Glass.clear.interactive(),
                                     in: Circle()
                                 )
@@ -115,94 +118,83 @@ struct MovieCardView: View {
 
                     HStack(alignment: .center, spacing: 5) {
                         if let ribbon = movie.ribbon, !ribbon.isEmpty {
-                            Text(ribbon.uppercased())
-                                .font(.system(size: 9, weight: .heavy, design: .rounded))
-                                .tracking(0.4)
-                                .foregroundStyle(.white)
+                            Text(ribbon)
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .foregroundStyle(Color.white)
                                 .lineLimit(1)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
-                                .glassEffect(.clear.tint(store.accentColor.opacity(0.7)), in: Capsule())
+                                .padding(.horizontal, 6.5)
+                                .padding(.vertical, 2.5)
+                                .background(store.accentColor.opacity(0.88), in: Capsule())
                         }
 
                         if let view = movie.view, !view.isEmpty {
                             HStack(spacing: 3) {
-                                Image(systemName: "eye.fill")
-                                    .font(.system(size: 8.5, weight: .semibold))
+                                Image(systemName: "eye")
+                                    .font(.system(size: 8.5, weight: .medium))
                                 Text(view)
-                                    .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                                    .font(.system(size: 9.5, weight: .medium))
                                     .lineLimit(1)
                             }
-                            .foregroundStyle(.white.opacity(0.92))
-                            .padding(.horizontal, 6.5)
-                            .padding(.vertical, 3)
-                            .glassEffect(.clear, in: Capsule())
+                            .foregroundStyle(Color.white.opacity(0.9))
                         }
 
                         Spacer(minLength: 4)
 
                         if let rank {
                             Text("#\(rank)")
-                                .font(.system(size: 11, weight: .black, design: .rounded))
-                                .italic()
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .glassEffect(.regular.tint(store.accentColor), in: Capsule())
+                                .font(.caption2.weight(.bold).monospacedDigit())
+                                .foregroundStyle(Color.white)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2.5)
+                                .background(store.accentColor, in: Capsule())
                         }
                     }
                 }
                 .padding(8)
 
-                // Watch Progress Bar Overlay
+                // Watch Progress Bar
                 if let progress = watchProgress {
                     VStack {
                         Spacer()
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                Rectangle()
-                                    .fill(.white.opacity(0.28))
-                                Rectangle()
-                                    .fill(store.accentColor)
-                                    .frame(width: geo.size.width * progress.clampedProgress)
-                            }
-                        }
-                        .frame(height: 3.5)
+                        ProgressView(value: progress.clampedProgress)
+                            .progressViewStyle(.linear)
+                            .tint(store.accentColor)
+                            .scaleEffect(x: 1, y: 0.75, anchor: .bottom)
                     }
                 }
             }
             .aspectRatio(16 / 10, contentMode: .fit)
             .clipped()
 
-            // Title Area
-            VStack(alignment: .leading, spacing: 4) {
-                Text(movie.title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, minHeight: 38, alignment: .topLeading)
-            }
-            .padding(.horizontal, 11)
-            .padding(.vertical, 10)
+            // Crisp Title Block (Clean Apple surface)
+            Text(movie.title)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.primary)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, minHeight: 38, alignment: .topLeading)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 9)
         }
         .frame(width: fixedWidth)
-        .background(Color(.secondarySystemGroupedBackground))
+        .background(Color(uiColor: .secondarySystemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: AppDesign.cardCornerRadius, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: AppDesign.cardCornerRadius, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.75)
+                .stroke(
+                    colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06),
+                    lineWidth: 0.5
+                )
         )
-        .shadow(color: .black.opacity(0.14), radius: 10, x: 0, y: 5)
     }
 }
 
-// MARK: - Subtle Apple TV Card Press Animation
+// MARK: - Subtle Apple Card Press
 
 struct CardPressButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.965 : 1.0)
-            .animation(.spring(response: 0.28, dampingFraction: 0.76), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
+            .animation(.snappy(duration: 0.22), value: configuration.isPressed)
     }
 }

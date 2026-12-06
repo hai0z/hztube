@@ -8,20 +8,22 @@ struct RootTabView: View {
         @Bindable var bindableStore = store
 
         ZStack {
+            // Genuine Apple iOS 26 Native Liquid Glass Tab Bar (never minimizes)
             TabView(selection: $bindableStore.selectedTab) {
-                Tab("Trang chủ", systemImage: "house.fill", value: AppTab.home) {
+                Tab("Trang chủ", systemImage: "house", value: AppTab.home) {
                     HomeView()
                 }
 
-                Tab("Khám phá", systemImage: "safari.fill", value: AppTab.explore) {
+                Tab("Khám phá", systemImage: "safari", value: AppTab.explore) {
                     ExploreView()
                 }
 
-                Tab("Thư viện", systemImage: "bookmark.fill", value: AppTab.library) {
+                Tab("Thư viện", systemImage: "bookmark", value: AppTab.library) {
                     LibraryView()
                 }
+                .badge(store.continueWatching.count)
 
-                Tab("Cài đặt", systemImage: "gearshape.fill", value: AppTab.settings) {
+                Tab("Cài đặt", systemImage: "gearshape", value: AppTab.settings) {
                     SettingsView()
                 }
 
@@ -29,9 +31,9 @@ struct RootTabView: View {
                     SearchView()
                 }
             }
-            .tabBarMinimizeBehavior(.onScrollDown)
+            .tabBarMinimizeBehavior(.never)
 
-            // Incognito Cinematic Liquid Glass Transition Overlay
+            // Incognito Liquid Glass Transition Overlay
             if let mode = store.incognitoEffect {
                 IncognitoOverlayView(mode: mode) {
                     store.dismissIncognitoEffect()
@@ -45,6 +47,19 @@ struct RootTabView: View {
                     .zIndex(1000)
             }
         }
+        .overlay(alignment: .top) {
+            if let toast = store.toast {
+                FloatingToastBanner(toast: toast, accent: store.accentColor) {
+                    withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+                        store.toast = nil
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(response: 0.34, dampingFraction: 0.84), value: store.toast?.id)
         .tint(store.accentColor)
         .preferredColorScheme(store.appearanceMode.colorScheme)
     }

@@ -1,6 +1,193 @@
 import SwiftUI
 
-// MARK: - Wrapping Flow Layout (Native SwiftUI Layout Protocol)
+// MARK: - Metal-Cached Ambient MeshGradient Background (120Hz Scroll, Dark & Light Adaptive)
+
+struct CinemaAmbientBackground: View {
+    let theme: CinemaTheme
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let base = Color(uiColor: .systemGroupedBackground)
+        let isDark = colorScheme == .dark
+
+        ZStack(alignment: .top) {
+            base
+
+            MeshGradient(
+                width: 3,
+                height: 3,
+                points: [
+                    SIMD2<Float>(0.0, 0.0), SIMD2<Float>(0.5, 0.0), SIMD2<Float>(1.0, 0.0),
+                    SIMD2<Float>(0.0, 0.34), SIMD2<Float>(0.56, 0.28), SIMD2<Float>(1.0, 0.38),
+                    SIMD2<Float>(0.0, 1.0), SIMD2<Float>(0.5, 1.0), SIMD2<Float>(1.0, 1.0)
+                ],
+                colors: isDark
+                    ? [
+                        theme.primary.opacity(0.32), theme.secondary.opacity(0.18), theme.bg.opacity(0.95),
+                        theme.bgDeep.opacity(0.72), theme.primary.opacity(0.14), theme.secondary.opacity(0.09),
+                        base, base, base
+                    ]
+                    : [
+                        theme.primary.opacity(0.16), theme.secondary.opacity(0.10), base,
+                        base, theme.primary.opacity(0.06), theme.secondary.opacity(0.04),
+                        base, base, base
+                    ],
+                smoothsColors: true
+            )
+        }
+        .drawingGroup(opaque: true)
+        .ignoresSafeArea()
+    }
+}
+
+// MARK: - Authentic Apple Settings 29x29 Rounded-Square Icon Badge
+
+struct SettingsIconBadge: View {
+    let systemName: String
+    let color: Color
+
+    var body: some View {
+        Image(systemName: systemName)
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(Color.white)
+            .frame(width: 29, height: 29)
+            .background(color.gradient)
+            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+    }
+}
+
+// MARK: - Clean Apple Toolbar Incognito Toggle
+
+struct IncognitoToolbarButton: View {
+    @Environment(AppStore.self) private var store
+
+    var body: some View {
+        Button {
+            withAnimation(.snappy) {
+                store.toggleIncognito()
+            }
+        } label: {
+            Image(systemName: store.isIncognito ? "eye.slash.fill" : "eyeglasses")
+                .symbolEffect(.bounce, value: store.isIncognito)
+        }
+        .tint(store.isIncognito ? AppDesign.incognitoPurple : nil)
+        .accessibilityLabel(store.isIncognito ? "Tắt chế độ ẩn danh" : "Bật chế độ ẩn danh")
+    }
+}
+
+// MARK: - Floating Liquid Glass Toast Capsule (LoL Tracker Pattern)
+
+struct FloatingToastBanner: View {
+    let toast: ToastMessage
+    let accent: Color
+    let onDismiss: () -> Void
+
+    private var dotColor: Color {
+        switch toast.tone {
+        case .accent: return accent
+        case .success: return AppDesign.successGreen
+        case .warning: return AppDesign.vietsubGold
+        case .incognito: return AppDesign.incognitoPurple
+        }
+    }
+
+    var body: some View {
+        Button(action: onDismiss) {
+            HStack(spacing: 10) {
+                Image(systemName: toast.icon)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(dotColor)
+
+                Text(toast.text)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+
+                Spacer(minLength: 4)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .glassEffect(.regular.interactive(), in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Clean Apple Section Header
+
+struct SectionHeaderView: View {
+    let title: String
+    var subtitle: String?
+    var actionTitle: String?
+    var actionDestructive: Bool = false
+    var action: (() -> Void)?
+
+    @Environment(AppStore.self) private var store
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(.primary)
+
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Spacer(minLength: 8)
+
+            if let actionTitle, let action {
+                Button(action: action) {
+                    HStack(spacing: 3) {
+                        Text(actionTitle)
+                            .font(.subheadline.weight(.semibold))
+                        if !actionDestructive {
+                            Image(systemName: "chevron.right")
+                                .font(.caption2.weight(.bold))
+                        }
+                    }
+                    .foregroundStyle(actionDestructive ? Color.secondary : store.accentColor)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, AppDesign.horizontalPadding)
+    }
+}
+
+// MARK: - Media Overlay Liquid Glass Pill (Used ONLY over Artwork / Video)
+
+struct MediaGlassBadge: View {
+    let text: String
+    var icon: String?
+    var tintColor: Color?
+    var textColor: Color = .white
+
+    var body: some View {
+        HStack(spacing: 3.5) {
+            if let icon {
+                Image(systemName: icon)
+                    .font(.system(size: 9, weight: .semibold))
+            }
+            Text(text)
+                .font(.caption2.weight(.semibold))
+        }
+        .foregroundStyle(textColor)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3.5)
+        .glassEffect(
+            tintColor.map { Glass.clear.tint($0) } ?? Glass.clear,
+            in: Capsule()
+        )
+    }
+}
+
+// MARK: - Wrapping Flow Layout
 
 struct FlowLayout: Layout {
     var horizontalSpacing: CGFloat = 8
@@ -71,156 +258,7 @@ struct FlowLayout: Layout {
     }
 }
 
-// MARK: - Brand Wordmark
-
-struct BrandWordmarkView: View {
-    var badgeText: String? = "ORIGINAL"
-    var fontSize: CGFloat = 24
-    @Environment(AppStore.self) private var store
-
-    var body: some View {
-        HStack(spacing: 7) {
-            HStack(spacing: 0) {
-                Text("hz")
-                    .font(.system(size: fontSize, weight: .black, design: .rounded))
-                    .foregroundStyle(.primary)
-                Text("tv")
-                    .font(.system(size: fontSize, weight: .black, design: .rounded))
-                    .italic()
-                    .foregroundStyle(store.accentColor)
-                Text("+")
-                    .font(.system(size: fontSize * 0.85, weight: .heavy, design: .rounded))
-                    .foregroundStyle(store.accentColor)
-            }
-
-            if let badgeText {
-                Text(badgeText)
-                    .font(.system(size: 9, weight: .heavy, design: .rounded))
-                    .tracking(0.8)
-                    .foregroundStyle(store.accentColor)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(store.accentColor.opacity(0.16), in: Capsule())
-                    .overlay(
-                        Capsule()
-                            .strokeBorder(store.accentColor.opacity(0.4), lineWidth: 0.75)
-                    )
-            }
-        }
-    }
-}
-
-// MARK: - Incognito Toolbar Button
-
-struct IncognitoToolbarButton: View {
-    var showLabel: Bool = false
-    @Environment(AppStore.self) private var store
-
-    var body: some View {
-        Button {
-            withAnimation(.spring(response: 0.4, dampingFraction: 0.78)) {
-                store.toggleIncognito()
-            }
-        } label: {
-            HStack(spacing: 5) {
-                Image(systemName: store.isIncognito ? "eye.slash.fill" : "eyeglasses")
-                    .font(.system(size: 14, weight: .semibold))
-                    .symbolEffect(.bounce, value: store.isIncognito)
-                if showLabel {
-                    Text("Ẩn danh")
-                        .font(.caption.weight(.semibold))
-                }
-            }
-            .foregroundStyle(store.isIncognito ? AppDesign.incognitoPurple : Color.primary)
-        }
-        .tint(store.isIncognito ? AppDesign.incognitoPurple : nil)
-        .accessibilityLabel(store.isIncognito ? "Tắt chế độ ẩn danh" : "Bật chế độ ẩn danh")
-    }
-}
-
-// MARK: - Section Header
-
-struct SectionHeaderView: View {
-    let title: String
-    var subtitle: String?
-    var icon: String?
-    var actionTitle: String?
-    var actionDestructive: Bool = false
-    var action: (() -> Void)?
-
-    @Environment(AppStore.self) private var store
-
-    var body: some View {
-        HStack(alignment: .bottom, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    if let icon {
-                        Image(systemName: icon)
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(store.accentColor)
-                    }
-                    Text(title)
-                        .font(.title3.weight(.bold))
-                        .foregroundStyle(.primary)
-                }
-
-                if let subtitle {
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            Spacer(minLength: 8)
-
-            if let actionTitle, let action {
-                Button(action: action) {
-                    HStack(spacing: 3) {
-                        Text(actionTitle)
-                            .font(.subheadline.weight(.semibold))
-                        if !actionDestructive {
-                            Image(systemName: "chevron.right")
-                                .font(.caption2.weight(.bold))
-                        }
-                    }
-                    .foregroundStyle(actionDestructive ? Color.secondary : store.accentColor)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(.horizontal, AppDesign.horizontalPadding)
-    }
-}
-
-// MARK: - Liquid Glass Pill Badge
-
-struct MediaGlassBadge: View {
-    let text: String
-    var icon: String?
-    var tintColor: Color?
-    var textColor: Color = .white
-
-    var body: some View {
-        HStack(spacing: 3.5) {
-            if let icon {
-                Image(systemName: icon)
-                    .font(.system(size: 9, weight: .bold))
-            }
-            Text(text)
-                .font(.system(size: 10, weight: .heavy, design: .rounded))
-                .tracking(0.3)
-        }
-        .foregroundStyle(textColor)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .glassEffect(
-            tintColor.map { Glass.clear.tint($0) } ?? Glass.clear,
-            in: Capsule()
-        )
-    }
-}
-
-// MARK: - Skeleton Loading Grid
+// MARK: - Clean Apple Skeleton Grid
 
 struct MovieGridSkeletonView: View {
     var count: Int = 6
@@ -230,29 +268,27 @@ struct MovieGridSkeletonView: View {
     ]
 
     var body: some View {
-        LazyVGrid(columns: columns, spacing: 16) {
+        LazyVGrid(columns: columns, spacing: 14) {
             ForEach(0..<count, id: \.self) { _ in
-                VStack(alignment: .leading, spacing: 10) {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(Color(.secondarySystemFill))
+                VStack(alignment: .leading, spacing: 0) {
+                    Color(uiColor: .tertiarySystemFill)
                         .aspectRatio(16 / 10, contentMode: .fit)
-                        .overlay(ShimmerOverlay())
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
 
                     VStack(alignment: .leading, spacing: 6) {
-                        RoundedRectangle(cornerRadius: 5)
-                            .fill(Color(.secondarySystemFill))
-                            .frame(height: 13)
-                        RoundedRectangle(cornerRadius: 5)
-                            .fill(Color(.tertiarySystemFill))
-                            .frame(width: 105, height: 11)
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(Color(uiColor: .tertiarySystemFill))
+                            .frame(height: 12)
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(Color(uiColor: .quaternarySystemFill))
+                            .frame(width: 96, height: 10)
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.bottom, 10)
+                    .padding(10)
                 }
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .background(Color(uiColor: .secondarySystemGroupedBackground))
+                .clipShape(RoundedRectangle(cornerRadius: AppDesign.cardCornerRadius, style: .continuous))
             }
         }
         .padding(.horizontal, AppDesign.horizontalPadding)
+        .redacted(reason: .placeholder)
     }
 }

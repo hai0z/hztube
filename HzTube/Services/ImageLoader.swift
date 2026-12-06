@@ -1,24 +1,48 @@
 import Foundation
+import ImageIO
 import SwiftUI
 import UIKit
 
-// MARK: - Memory + Disk Image Cache with Referer Support
+// MARK: - Synchronous Memory Cache (Zero Scroll Flicker)
+
+final class ImageMemoryCache {
+    static let shared = ImageMemoryCache()
+    private let cache = NSCache<NSString, UIImage>()
+
+    private init() {
+        cache.countLimit = 400
+        cache.totalCostLimit = 96 * 1024 * 1024
+    }
+
+    static func cacheKey(urlString: String, maxPixelSize: Int) -> NSString {
+        "\(urlString)#\(maxPixelSize)" as NSString
+    }
+
+    func image(for urlString: String, maxPixelSize: Int) -> UIImage? {
+        cache.object(forKey: Self.cacheKey(urlString: urlString, maxPixelSize: maxPixelSize))
+    }
+
+    func set(_ image: UIImage, for urlString: String, maxPixelSize: Int) {
+        let cost: Int = {
+            if let cg = image.cgImage {
+                return cg.bytesPerRow * cg.height
+            }
+            return Int(image.size.width * image.size.height * image.scale * image.scale * 4)
+        }()
+        cache.setObject(image, forKey: Self.cacheKey(urlString: urlString, maxPixelSize: maxPixelSize), cost: max(1, cost))
+    }
+}
+
+// MARK: - 120Hz Off-Main-Thread ImageIO Downsampling Pipeline
 
 actor ImageCacheService {
     static let shared = ImageCacheService()
 
-    private let memoryCache: NSCache<NSString, UIImage> = {
-        let cache = NSCache<NSString, UIImage>()
-        cache.countLimit = 180
-        cache.totalCostLimit = 120 * 1024 * 1024
-        return cache
-    }()
-
     private let session: URLSession = {
         let config = URLSessionConfiguration.default
         config.urlCache = URLCache(
-            memoryCapacity: 60 * 1024 * 1024,
-            diskCapacity: 250 * 1024 * 1024,
+            memoryCapacity: 40 * 1024 * 1024,
+            diskCapacity: 240 * 1024 * 1024,
             directory: nil
         )
         config.requestCachePolicy = .returnCacheDataElseLoad
@@ -29,20 +53,18 @@ actor ImageCacheService {
 
     private var inFlight: [String: Task<UIImage?, Never>] = [:]
 
-    func cachedImage(for urlString: String) -> UIImage? {
-        memoryCache.object(forKey: urlString as NSString)
-    }
-
-    func loadImage(from urlString: String, referer: String) async -> UIImage? {
-        if let cached = memoryCache.object(forKey: urlString as NSString) {
+    func loadImage(from urlString: String, referer: String, maxPixelSize: Int = 540) async -> UIImage? {
+        if let cached = ImageMemoryCache.shared.image(for: urlString, maxPixelSize: maxPixelSize) {
             return cached
         }
 
-        if let existingTask = inFlight[urlString] {
+        let key = "\(urlString)#\(maxPixelSize)"
+        if let existingTask = inFlight[key] {
             return await existingTask.value
         }
 
-        let task = Task<UIImage?, Never> {
+        let session = self.session
+        let task = Task.detached(priority: .userInitiated) { () -> UIImage? in
             guard let url = URL(string: urlString) else { return nil }
             var request = URLRequest(url: url)
             request.setValue(JavHDzService.userAgent, forHTTPHeaderField: "User-Agent")
@@ -55,117 +77,93 @@ actor ImageCacheService {
                 if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
                     return nil
                 }
-                if let image = UIImage(data: data) {
-                    let cost = Int(image.size.width * image.size.height * image.scale * image.scale * 4)
-                    memoryCache.setObject(image, forKey: urlString as NSString, cost: cost)
-                    return image
+                guard let decoded = Self.downsampleAndDecode(data: data, maxPixelSize: maxPixelSize) else {
+                    return nil
                 }
+                ImageMemoryCache.shared.set(decoded, for: urlString, maxPixelSize: maxPixelSize)
+                return decoded
             } catch {
                 return nil
             }
-            return nil
         }
 
-        inFlight[urlString] = task
+        inFlight[key] = task
         let image = await task.value
-        inFlight[urlString] = nil
+        inFlight.removeValue(forKey: key)
         return image
+    }
+
+    private static func downsampleAndDecode(data: Data, maxPixelSize: Int) -> UIImage? {
+        let sourceOpts: [CFString: Any] = [kCGImageSourceShouldCache: false]
+        guard let src = CGImageSourceCreateWithData(data as CFData, sourceOpts as CFDictionary) else {
+            return UIImage(data: data)
+        }
+        let clamped = max(120, maxPixelSize)
+        let thumbOpts: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: clamped
+        ]
+        if let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, thumbOpts as CFDictionary) {
+            return UIImage(cgImage: cg)
+        }
+        return UIImage(data: data)
     }
 }
 
-// MARK: - SwiftUI CachedAsyncImage
+// MARK: - Single-Pass CachedAsyncImage (Zero GeometryReader, 120Hz Smooth)
 
 struct CachedAsyncImage: View {
     let urlString: String?
     var contentMode: ContentMode = .fill
+    var maxPixelSize: Int = 540
 
     @Environment(AppStore.self) private var store
     @State private var uiImage: UIImage?
-    @State private var isLoading = false
+
+    init(urlString: String?, contentMode: ContentMode = .fill, maxPixelSize: Int = 540) {
+        self.urlString = urlString
+        self.contentMode = contentMode
+        self.maxPixelSize = maxPixelSize
+        if let urlString, !urlString.isEmpty,
+           let cached = ImageMemoryCache.shared.image(for: urlString, maxPixelSize: maxPixelSize) {
+            _uiImage = State(initialValue: cached)
+        }
+    }
 
     var body: some View {
-        GeometryReader { proxy in
-            ZStack {
-                if let uiImage {
-                    Image(uiImage: uiImage)
-                        .resizable()
-                        .aspectRatio(contentMode: contentMode)
-                        .frame(width: proxy.size.width, height: proxy.size.height)
-                        .clipped()
-                        .transition(.opacity.animation(.easeOut(duration: 0.22)))
-                } else {
-                    Rectangle()
-                        .fill(Color(.secondarySystemFill))
-                        .overlay {
-                            if isLoading {
-                                ShimmerOverlay()
-                            } else {
-                                Image(systemName: "film")
-                                    .font(.title3)
-                                    .foregroundStyle(.tertiary)
-                            }
-                        }
-                }
+        Group {
+            if let uiImage {
+                Image(uiImage: uiImage)
+                    .resizable()
+                    .aspectRatio(contentMode: contentMode)
+            } else {
+                Color(uiColor: .tertiarySystemFill)
+                    .overlay {
+                        Image(systemName: "film")
+                            .font(.callout)
+                            .foregroundStyle(.quaternary)
+                    }
             }
-            .frame(width: proxy.size.width, height: proxy.size.height)
         }
         .task(id: urlString) {
-            await load()
-        }
-    }
-
-    private func load() async {
-        guard let urlString, !urlString.isEmpty else {
-            uiImage = nil
-            isLoading = false
-            return
-        }
-
-        if let cached = await ImageCacheService.shared.cachedImage(for: urlString) {
-            uiImage = cached
-            isLoading = false
-            return
-        }
-
-        isLoading = true
-        let fetched = await ImageCacheService.shared.loadImage(
-            from: urlString,
-            referer: store.currentBaseURL
-        )
-        if !Task.isCancelled {
-            withAnimation(.easeOut(duration: 0.22)) {
-                uiImage = fetched
-                isLoading = false
+            guard let urlString, !urlString.isEmpty else {
+                uiImage = nil
+                return
             }
-        }
-    }
-}
-
-// MARK: - Smooth Shimmer Placeholder
-
-struct ShimmerOverlay: View {
-    @State private var phase: CGFloat = -1
-
-    var body: some View {
-        GeometryReader { proxy in
-            let width = max(proxy.size.width, 1)
-            LinearGradient(
-                stops: [
-                    .init(color: .clear, location: 0),
-                    .init(color: .white.opacity(0.16), location: 0.5),
-                    .init(color: .clear, location: 1)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
+            if let cached = ImageMemoryCache.shared.image(for: urlString, maxPixelSize: maxPixelSize) {
+                if uiImage !== cached { uiImage = cached }
+                return
+            }
+            let fetched = await ImageCacheService.shared.loadImage(
+                from: urlString,
+                referer: store.currentBaseURL,
+                maxPixelSize: maxPixelSize
             )
-            .frame(width: width * 1.4)
-            .offset(x: phase * width * 1.4)
-            .onAppear {
-                withAnimation(.linear(duration: 1.35).repeatForever(autoreverses: false)) {
-                    phase = 1
-                }
+            if !Task.isCancelled, let fetched {
+                uiImage = fetched
             }
         }
-        .clipped()
     }
 }

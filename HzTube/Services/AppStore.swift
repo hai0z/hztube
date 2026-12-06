@@ -15,9 +15,10 @@ final class AppStore {
         static let trendingTags = "hztube_trending_tags"
         static let customDomain = "hztube_custom_domain"
         static let appearanceMode = "hztube_appearance_mode"
-        static let accentHex = "hztube_accent_hex"
+        static let themeId = "hztube_cinema_theme_id"
         static let privacyProtection = "hztube_privacy_protection"
         static let incognitoMode = "hztube_incognito_mode"
+        static let hapticsEnabled = "hztube_haptics_enabled"
     }
 
     private let defaults = UserDefaults.standard
@@ -37,24 +38,33 @@ final class AppStore {
     var recentSearches: [String] = []
     var savedTrendingTags: [TrendingTag] = []
 
-    // MARK: - Theme & Accent
+    // MARK: - Theme & Appearance
 
     var appearanceMode: AppearanceMode = .dark
-    var accentHex: String = AccentPreset.defaultHex
+    var themeId: String = CinemaTheme.all[0].id
+    var hapticsEnabled: Bool = true
 
-    var accentColor: Color {
-        Color(hex: accentHex)
+    var theme: CinemaTheme {
+        CinemaTheme.theme(for: themeId)
     }
 
-    // MARK: - Domain
+    var accentColor: Color {
+        theme.primary
+    }
+
+    // MARK: - Domain & Server Telemetry
 
     var currentBaseURL: String = JavHDzService.defaultBaseURL
+    var lastPingResult: DomainCheckResult?
 
-    // MARK: - Privacy & Incognito
+    // MARK: - Privacy, Incognito & Floating Toast
 
     var privacyProtection: Bool = true
     var isIncognito: Bool = false
     var incognitoEffect: IncognitoEffectMode?
+    var toast: ToastMessage?
+
+    private var toastDismissTask: Task<Void, Never>?
 
     // MARK: - Fast Lookup Caches
 
@@ -81,9 +91,16 @@ final class AppStore {
             appearanceMode = .dark
         }
 
-        if let savedHex = defaults.string(forKey: Keys.accentHex), !savedHex.isEmpty {
-            accentHex = savedHex
+        if let savedTheme = defaults.string(forKey: Keys.themeId), !savedTheme.isEmpty {
+            themeId = savedTheme
         }
+
+        if defaults.object(forKey: Keys.hapticsEnabled) != nil {
+            hapticsEnabled = defaults.bool(forKey: Keys.hapticsEnabled)
+        } else {
+            hapticsEnabled = true
+        }
+        HapticEngine.isEnabled = hapticsEnabled
 
         if defaults.object(forKey: Keys.privacyProtection) != nil {
             privacyProtection = defaults.bool(forKey: Keys.privacyProtection)
@@ -111,7 +128,22 @@ final class AppStore {
         )
     }
 
-    // MARK: - Appearance & Accent Actions
+    // MARK: - Floating Liquid Glass Toast
+
+    func showToast(_ text: String, icon: String = "checkmark.circle.fill", tone: ToastTone = .accent) {
+        toastDismissTask?.cancel()
+        toast = ToastMessage(text: text, icon: icon, tone: tone)
+        toastDismissTask = Task {
+            try? await Task.sleep(for: .seconds(2.4))
+            if !Task.isCancelled {
+                withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+                    toast = nil
+                }
+            }
+        }
+    }
+
+    // MARK: - Appearance & Theme Actions
 
     func setAppearanceMode(_ mode: AppearanceMode) {
         appearanceMode = mode
@@ -119,10 +151,17 @@ final class AppStore {
         HapticEngine.selection()
     }
 
-    func setAccentHex(_ hex: String) {
-        accentHex = hex
-        defaults.set(hex, forKey: Keys.accentHex)
+    func setThemeId(_ id: String) {
+        themeId = id
+        defaults.set(id, forKey: Keys.themeId)
         HapticEngine.selection()
+    }
+
+    func setHapticsEnabled(_ enabled: Bool) {
+        hapticsEnabled = enabled
+        HapticEngine.isEnabled = enabled
+        defaults.set(enabled, forKey: Keys.hapticsEnabled)
+        if enabled { HapticEngine.selection() }
     }
 
     // MARK: - Privacy & Incognito Actions
@@ -178,6 +217,10 @@ final class AppStore {
         return "la"
     }
 
+    var currentDomainHost: String {
+        URL(string: currentBaseURL)?.host ?? currentBaseURL
+    }
+
     // MARK: - Favorites
 
     func isFavorite(_ movieURL: String) -> Bool {
@@ -185,7 +228,7 @@ final class AppStore {
     }
 
     @discardableResult
-    func toggleFavorite(_ movie: Movie) -> Bool {
+    func toggleFavorite(_ movie: Movie, silent: Bool = false) -> Bool {
         let norm = Self.normalizeURL(movie.url)
         let exists = favoriteURLSet.contains(norm)
         if exists {
@@ -196,6 +239,13 @@ final class AppStore {
         saveJSON(favorites, forKey: Keys.favorites)
         rebuildLookupCaches()
         HapticEngine.notification(.success)
+        if !silent {
+            showToast(
+                exists ? "Đã bỏ khỏi Yêu thích" : "Đã lưu vào Yêu thích",
+                icon: exists ? "heart.slash.fill" : "heart.fill",
+                tone: exists ? .warning : .accent
+            )
+        }
         return !exists
     }
 
@@ -204,6 +254,7 @@ final class AppStore {
         defaults.removeObject(forKey: Keys.favorites)
         rebuildLookupCaches()
         HapticEngine.notification(.success)
+        showToast("Đã xóa danh sách yêu thích", icon: "trash.fill", tone: .warning)
     }
 
     // MARK: - History
@@ -219,10 +270,18 @@ final class AppStore {
         saveJSON(history, forKey: Keys.history)
     }
 
+    func removeFromHistory(movieURL: String) {
+        let norm = Self.normalizeURL(movieURL)
+        history.removeAll { Self.normalizeURL($0.url) == norm }
+        saveJSON(history, forKey: Keys.history)
+        HapticEngine.selection()
+    }
+
     func clearHistory() {
         history = []
         defaults.removeObject(forKey: Keys.history)
         HapticEngine.notification(.success)
+        showToast("Đã xóa lịch sử xem", icon: "trash.fill", tone: .warning)
     }
 
     // MARK: - Continue Watching
@@ -274,6 +333,7 @@ final class AppStore {
         defaults.removeObject(forKey: Keys.continueWatching)
         rebuildLookupCaches()
         HapticEngine.notification(.success)
+        showToast("Đã xóa danh sách tiếp tục xem", icon: "trash.fill", tone: .warning)
     }
 
     // MARK: - Recent Searches & Trending Tags

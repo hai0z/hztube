@@ -2,8 +2,8 @@ import SwiftUI
 
 struct HomeView: View {
     @Environment(AppStore.self) private var store
+    @Environment(\.colorScheme) private var colorScheme
     @Namespace private var zoomNamespace
-    @Namespace private var categoryNamespace
 
     @State private var path = NavigationPath()
     @State private var selectedCategory: SiteCategory = SiteCategory.allCategories[0]
@@ -33,21 +33,20 @@ struct HomeView: View {
         NavigationStack(path: $path) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: AppDesign.sectionSpacing) {
-                    // 1. Liquid Glass Category Strip
+                    // 1. Clean Apple Horizontal Category Filter Strip
                     categoryPillBar
-                        .padding(.top, 4)
+                        .padding(.top, 2)
 
                     if isLoading && movies.isEmpty {
                         loadingStateView
                     } else if let errorMessage, movies.isEmpty {
                         errorStateView(message: errorMessage)
                     } else {
-                        // 2. Hero Spotlight Billboard Carousel
+                        // 2. Spotlight Hero Carousel
                         if !spotlightMovies.isEmpty {
                             BillboardCarouselView(
                                 movies: spotlightMovies,
-                                tagLabel: "CHỌN LỌC",
-                                tagIcon: "sparkles",
+                                tagLabel: selectedCategory.label,
                                 sectionPrefix: "home-\(selectedCategory.slug)",
                                 namespace: zoomNamespace
                             ) { destination in
@@ -67,13 +66,13 @@ struct HomeView: View {
 
                         // 5. Main 2-Column Category Grid
                         if !gridMovies.isEmpty {
-                            VStack(alignment: .leading, spacing: 14) {
+                            VStack(alignment: .leading, spacing: 12) {
                                 SectionHeaderView(
                                     title: selectedCategory.label,
-                                    subtitle: "Trang \(currentPage) / \(max(totalPages, 1)) • Cập nhật liên tục"
+                                    subtitle: "Trang \(currentPage) / \(max(totalPages, 1))"
                                 )
 
-                                LazyVGrid(columns: gridColumns, spacing: 16) {
+                                LazyVGrid(columns: gridColumns, spacing: 14) {
                                     ForEach(Array(gridMovies.enumerated()), id: \.element.id) { index, movie in
                                         let tid = "home-grid-\(selectedCategory.slug)-\(movie.url)"
                                         MovieCardView(
@@ -96,8 +95,7 @@ struct HomeView: View {
                                     HStack {
                                         Spacer()
                                         ProgressView()
-                                            .controlSize(.regular)
-                                            .padding(.vertical, 16)
+                                            .padding(.vertical, 14)
                                         Spacer()
                                     }
                                 }
@@ -105,22 +103,30 @@ struct HomeView: View {
                         }
                     }
                 }
-                .padding(.bottom, 32)
+                .padding(.bottom, 28)
             }
             .scrollIndicators(.hidden)
             .scrollEdgeEffectStyle(.soft, for: .all)
-            .background(Color(.systemGroupedBackground))
+            .background(CinemaAmbientBackground(theme: store.theme))
             .refreshable {
                 HapticEngine.impact(.light)
                 await fetchCategory(selectedCategory, page: 1, isRefresh: true)
             }
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("HzTube")
+            .navigationBarTitleDisplayMode(.large)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    BrandWordmarkView(badgeText: "ORIGINAL", fontSize: 22)
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    IncognitoToolbarButton(showLabel: true)
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Menu {
+                        Picker("Danh mục", selection: $selectedCategory) {
+                            ForEach(SiteCategory.allCategories) { cat in
+                                Label(cat.label, systemImage: cat.symbolName).tag(cat)
+                            }
+                        }
+                    } label: {
+                        Image(systemName: selectedCategory.slug == "video" ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+                    }
+
+                    IncognitoToolbarButton()
                 }
             }
             .navigationDestination(for: MovieDestination.self) { destination in
@@ -143,7 +149,7 @@ struct HomeView: View {
             .alert("Xóa tiếp tục xem", isPresented: $showClearContinueAlert) {
                 Button("Hủy", role: .cancel) {}
                 Button("Xóa tất cả", role: .destructive) {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                    withAnimation(.snappy) {
                         store.clearContinueWatching()
                     }
                 }
@@ -156,45 +162,48 @@ struct HomeView: View {
         }
     }
 
-    // MARK: - Liquid Glass Category Strip
+    // MARK: - Clean Apple Category Pills
 
     private var categoryPillBar: some View {
         ScrollView(.horizontal) {
-            GlassEffectContainer(spacing: 8) {
-                HStack(spacing: 8) {
-                    ForEach(SiteCategory.allCategories) { category in
-                        let isSelected = selectedCategory.slug == category.slug
-                        Button {
-                            guard selectedCategory.slug != category.slug else { return }
-                            HapticEngine.selection()
-                            withAnimation(.spring(response: 0.4, dampingFraction: 0.78)) {
-                                selectedCategory = category
-                                currentPage = 1
-                            }
-                        } label: {
-                            HStack(spacing: 5) {
-                                Image(systemName: category.symbolName)
-                                    .font(.caption.weight(.bold))
-                                Text(category.label)
-                                    .font(.subheadline.weight(isSelected ? .bold : .semibold))
-                            }
-                            .foregroundStyle(isSelected ? Color.white : Color.primary)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 9)
-                            .glassEffect(
-                                isSelected
-                                    ? Glass.regular.tint(store.accentColor).interactive()
-                                    : Glass.regular.interactive(),
-                                in: Capsule()
-                            )
-                            .glassEffectID(category.slug, in: categoryNamespace)
+            HStack(spacing: 8) {
+                ForEach(SiteCategory.allCategories) { category in
+                    let isSelected = selectedCategory.slug == category.slug
+                    Button {
+                        guard selectedCategory.slug != category.slug else { return }
+                        HapticEngine.selection()
+                        withAnimation(.snappy) {
+                            selectedCategory = category
+                            currentPage = 1
                         }
-                        .buttonStyle(.plain)
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: category.symbolName)
+                                .font(.caption.weight(.semibold))
+                            Text(category.label)
+                                .font(.subheadline.weight(isSelected ? .semibold : .medium))
+                        }
+                        .foregroundStyle(isSelected ? Color.white : Color.primary)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(
+                            isSelected ? store.accentColor : Color(uiColor: .secondarySystemGroupedBackground),
+                            in: Capsule()
+                        )
+                        .overlay(
+                            Capsule()
+                                .stroke(
+                                    isSelected
+                                        ? Color.clear
+                                        : (colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06)),
+                                    lineWidth: 0.5
+                                )
+                        )
                     }
+                    .buttonStyle(.plain)
                 }
-                .padding(.horizontal, AppDesign.horizontalPadding)
-                .padding(.vertical, 4)
             }
+            .padding(.horizontal, AppDesign.horizontalPadding)
         }
         .scrollIndicators(.hidden)
     }
@@ -202,11 +211,9 @@ struct HomeView: View {
     // MARK: - Continue Watching Shelf
 
     private var continueWatchingShelf: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             SectionHeaderView(
                 title: "Tiếp tục xem",
-                subtitle: "Tiếp tục thưởng thức các video đang xem dở",
-                icon: "play.circle.fill",
                 actionTitle: store.continueWatching.count > 1 ? "Xóa tất cả" : nil,
                 actionDestructive: true
             ) {
@@ -214,7 +221,7 @@ struct HomeView: View {
             }
 
             ScrollView(.horizontal) {
-                LazyHStack(spacing: 14) {
+                LazyHStack(spacing: 12) {
                     ForEach(store.continueWatching) { item in
                         let tid = "home-continue-\(item.movie.url)"
                         let destination = MovieDestination(movie: item.movie, transitionID: tid)
@@ -225,7 +232,7 @@ struct HomeView: View {
                             namespace: zoomNamespace,
                             onOpen: { path.append(destination) },
                             onDismiss: {
-                                withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                                withAnimation(.snappy) {
                                     store.removeContinueWatching(movieURL: item.movie.url)
                                 }
                             }
@@ -241,23 +248,22 @@ struct HomeView: View {
     // MARK: - Top Trending Shelf
 
     private var trendingShelf: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             SectionHeaderView(
                 title: "Top Thịnh Hành",
-                subtitle: "Được xem nhiều nhất hôm nay",
-                icon: "flame.fill",
+                subtitle: "Xem nhiều nhất hôm nay",
                 actionTitle: "Xem tất cả"
             ) {
                 if let trendingCat = SiteCategory.allCategories.first(where: { $0.slug == "trending" }) {
                     HapticEngine.selection()
-                    withAnimation(.spring(response: 0.4, dampingFraction: 0.78)) {
+                    withAnimation(.snappy) {
                         selectedCategory = trendingCat
                     }
                 }
             }
 
             ScrollView(.horizontal) {
-                LazyHStack(spacing: 14) {
+                LazyHStack(spacing: 12) {
                     ForEach(Array(trendingMovies.enumerated()), id: \.element.id) { index, movie in
                         let tid = "home-trending-\(movie.url)"
                         MovieCardView(
@@ -265,7 +271,7 @@ struct HomeView: View {
                             transitionID: tid,
                             namespace: zoomNamespace,
                             rank: index + 1,
-                            fixedWidth: 224
+                            fixedWidth: 216
                         ) { dest in
                             path.append(dest)
                         }
@@ -280,13 +286,12 @@ struct HomeView: View {
     // MARK: - Loading & Error States
 
     private var loadingStateView: some View {
-        VStack(spacing: 22) {
-            RoundedRectangle(cornerRadius: AppDesign.billboardCornerRadius, style: .continuous)
-                .fill(Color(.secondarySystemFill))
-                .frame(height: 315)
-                .overlay(ShimmerOverlay())
-                .clipShape(RoundedRectangle(cornerRadius: AppDesign.billboardCornerRadius, style: .continuous))
+        VStack(spacing: 18) {
+            RoundedRectangle(cornerRadius: AppDesign.spotlightCornerRadius, style: .continuous)
+                .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                .frame(height: 318)
                 .padding(.horizontal, AppDesign.horizontalPadding)
+                .redacted(reason: .placeholder)
 
             MovieGridSkeletonView(count: 6)
         }
@@ -309,7 +314,7 @@ struct HomeView: View {
             }
             .buttonStyle(.glass)
         }
-        .padding(.top, 48)
+        .padding(.top, 44)
     }
 
     // MARK: - Data Fetching
@@ -341,7 +346,7 @@ struct HomeView: View {
             errorMessage = nil
         } catch {
             if movies.isEmpty {
-                errorMessage = "Không thể kết nối đến \(store.currentBaseURL). Hãy thử đổi tên miền trong Cài đặt."
+                errorMessage = "Không thể kết nối đến \(store.currentDomainHost). Hãy thử đổi tên miền trong Cài đặt."
             }
         }
 
@@ -361,7 +366,7 @@ struct HomeView: View {
     }
 }
 
-// MARK: - Continue Watching Card
+// MARK: - Clean Apple Continue Watching Card
 
 private struct ContinueWatchingCardView: View {
     let item: WatchProgress
@@ -371,36 +376,38 @@ private struct ContinueWatchingCardView: View {
     let onDismiss: () -> Void
 
     @Environment(AppStore.self) private var store
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 0) {
             ZStack {
-                CachedAsyncImage(urlString: item.movie.thumbnail, contentMode: .fill)
-                    .frame(width: 236, height: 134)
+                Color.clear
+                    .frame(width: 228, height: 128)
+                    .overlay {
+                        CachedAsyncImage(urlString: item.movie.thumbnail, contentMode: .fill, maxPixelSize: 480)
+                    }
                     .clipped()
 
                 LinearGradient(
-                    colors: [.clear, .black.opacity(0.65)],
+                    colors: [Color.clear, Color.black.opacity(0.55)],
                     startPoint: .top,
                     endPoint: .bottom
                 )
 
-                // Center Liquid Glass Play Orb
                 Image(systemName: "play.fill")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(Color.white)
+                    .frame(width: 40, height: 40)
                     .glassEffect(.clear.interactive(), in: Circle())
 
-                // Top-Right Dismiss Pill
                 VStack {
                     HStack {
                         Spacer()
                         Button(action: onDismiss) {
                             Image(systemName: "xmark")
                                 .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(.white)
-                                .frame(width: 26, height: 26)
+                                .foregroundStyle(Color.white)
+                                .frame(width: 24, height: 24)
                                 .glassEffect(.clear.interactive(), in: Circle())
                         }
                         .buttonStyle(.plain)
@@ -409,52 +416,52 @@ private struct ContinueWatchingCardView: View {
                 }
                 .padding(8)
 
-                // Progress Track
                 VStack {
                     Spacer()
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Rectangle()
-                                .fill(.white.opacity(0.28))
-                            Rectangle()
-                                .fill(store.accentColor)
-                                .frame(width: geo.size.width * item.clampedProgress)
-                        }
-                    }
-                    .frame(height: 3.5)
+                    ProgressView(value: item.clampedProgress)
+                        .progressViewStyle(.linear)
+                        .tint(store.accentColor)
+                        .scaleEffect(x: 1, y: 0.75, anchor: .bottom)
                 }
             }
-            .frame(width: 236, height: 134)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.75)
-            )
-            .shadow(color: .black.opacity(0.18), radius: 10, y: 5)
-            .matchedTransitionSource(id: destination.transitionID, in: namespace)
+            .frame(width: 228, height: 128)
+            .clipped()
 
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 5) {
                     Text(item.remainingText)
-                        .font(.caption2.weight(.bold))
+                        .font(.caption2.weight(.semibold))
                         .foregroundStyle(store.accentColor)
                     if let code = item.movie.code, !code.isEmpty {
-                        Text(code)
-                            .font(.caption2.weight(.semibold))
+                        Text("· \(code)")
+                            .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
                 }
+
                 Text(item.movie.title)
-                    .font(.caption.weight(.semibold))
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
             }
-            .frame(width: 236, alignment: .leading)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .frame(width: 228, alignment: .leading)
         }
-        .contentShape(Rectangle())
+        .background(Color(uiColor: .secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: AppDesign.cardCornerRadius, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: AppDesign.cardCornerRadius, style: .continuous)
+                .stroke(
+                    colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06),
+                    lineWidth: 0.5
+                )
+        )
+        .contentShape(RoundedRectangle(cornerRadius: AppDesign.cardCornerRadius, style: .continuous))
         .onTapGesture {
             HapticEngine.selection()
             onOpen()
         }
+        .matchedTransitionSource(id: destination.transitionID, in: namespace)
     }
 }

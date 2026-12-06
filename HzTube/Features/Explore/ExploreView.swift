@@ -10,6 +10,7 @@ private struct QuickGenreItem: Identifiable {
 
 struct ExploreView: View {
     @Environment(AppStore.self) private var store
+    @Environment(\.colorScheme) private var colorScheme
     @Namespace private var zoomNamespace
 
     @State private var path = NavigationPath()
@@ -25,9 +26,9 @@ struct ExploreView: View {
     ]
 
     private let popularGenres: [QuickGenreItem] = [
-        QuickGenreItem(id: "uncensored", name: "Không che", subtitle: "Uncensored", symbol: "flame.fill", color: Color(hex: "#FF2E74")),
-        QuickGenreItem(id: "censored", name: "Censored", subtitle: "Phổ biến", symbol: "checkmark.shield.fill", color: Color(hex: "#00B4D8")),
-        QuickGenreItem(id: "beauty", name: "Beauty", subtitle: "Gái xinh", symbol: "heart.fill", color: Color(hex: "#FFB800"))
+        QuickGenreItem(id: "uncensored", name: "Không che", subtitle: "Uncensored", symbol: "flame.fill", color: Color(hex: "FF375F")),
+        QuickGenreItem(id: "censored", name: "Censored", subtitle: "Phổ biến", symbol: "checkmark.shield.fill", color: Color(hex: "0A84FF")),
+        QuickGenreItem(id: "beauty", name: "Beauty", subtitle: "Gái xinh", symbol: "heart.fill", color: Color(hex: "FF9F0A"))
     ]
 
     private let fallbackActors = [
@@ -54,31 +55,29 @@ struct ExploreView: View {
         NavigationStack(path: $path) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: AppDesign.sectionSpacing) {
-                    // 1. Quick Genre Glass Cards
+                    // 1. Apple Home Style 3-Tile Quick Genres
                     quickGenreSection
-                        .padding(.top, 6)
+                        .padding(.top, 4)
 
-                    // 2. Hot Stars & Trending Tags
+                    // 2. Trending Stars & Tags Strip
                     trendingTagsSection
 
                     if isLoading && movies.isEmpty {
-                        VStack(spacing: 22) {
-                            RoundedRectangle(cornerRadius: AppDesign.billboardCornerRadius, style: .continuous)
-                                .fill(Color(.secondarySystemFill))
-                                .frame(height: 315)
-                                .overlay(ShimmerOverlay())
-                                .clipShape(RoundedRectangle(cornerRadius: AppDesign.billboardCornerRadius, style: .continuous))
+                        VStack(spacing: 18) {
+                            RoundedRectangle(cornerRadius: AppDesign.spotlightCornerRadius, style: .continuous)
+                                .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                                .frame(height: 318)
                                 .padding(.horizontal, AppDesign.horizontalPadding)
+                                .redacted(reason: .placeholder)
 
                             MovieGridSkeletonView(count: 6)
                         }
                     } else {
-                        // 3. Spotlight Billboard Carousel
+                        // 3. Spotlight Discovery Carousel
                         if !spotlightMovies.isEmpty {
                             BillboardCarouselView(
                                 movies: spotlightMovies,
-                                tagLabel: "KHÁM PHÁ",
-                                tagIcon: "safari.fill",
+                                tagLabel: "Khám phá",
                                 sectionPrefix: "explore",
                                 namespace: zoomNamespace
                             ) { dest in
@@ -86,16 +85,15 @@ struct ExploreView: View {
                             }
                         }
 
-                        // 4. Recommended Random Grid
+                        // 4. Random Recommended Grid
                         if !gridMovies.isEmpty {
-                            VStack(alignment: .leading, spacing: 14) {
+                            VStack(alignment: .leading, spacing: 12) {
                                 SectionHeaderView(
-                                    title: "Bộ Sưu Tập Đề Xuất",
-                                    subtitle: "Được làm mới ngẫu nhiên cho bạn",
-                                    icon: "sparkles"
+                                    title: "Đề xuất cho bạn",
+                                    subtitle: "Làm mới ngẫu nhiên"
                                 )
 
-                                LazyVGrid(columns: gridColumns, spacing: 16) {
+                                LazyVGrid(columns: gridColumns, spacing: 14) {
                                     ForEach(gridMovies) { movie in
                                         let tid = "explore-grid-\(movie.url)"
                                         MovieCardView(
@@ -112,33 +110,28 @@ struct ExploreView: View {
                         }
                     }
                 }
-                .padding(.bottom, 32)
+                .padding(.bottom, 28)
             }
             .scrollIndicators(.hidden)
             .scrollEdgeEffectStyle(.soft, for: .all)
-            .background(Color(.systemGroupedBackground))
+            .background(CinemaAmbientBackground(theme: store.theme))
             .refreshable {
                 await refreshDiscovery()
             }
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Khám phá")
+            .navigationBarTitleDisplayMode(.large)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    BrandWordmarkView(badgeText: "KHÁM PHÁ", fontSize: 22)
-                }
-
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    IncognitoToolbarButton(showLabel: false)
-
                     Button {
                         shuffleCounter += 1
                         Task { await refreshDiscovery() }
                     } label: {
-                        Label("Đổi mới", systemImage: "dice.fill")
-                            .font(.subheadline.weight(.semibold))
+                        Label("Đổi mới", systemImage: "dice")
                             .symbolEffect(.bounce, value: shuffleCounter)
                     }
-                    .tint(store.accentColor)
                     .disabled(isRefreshing)
+
+                    IncognitoToolbarButton()
                 }
             }
             .navigationDestination(for: MovieDestination.self) { dest in
@@ -164,25 +157,25 @@ struct ExploreView: View {
         }
     }
 
-    // MARK: - Quick Genre Cards
+    // MARK: - Apple Home Style Genre Tiles (No cluttered glass-on-glass)
 
     private var quickGenreSection: some View {
-        GlassEffectContainer(spacing: 12) {
-            HStack(spacing: 10) {
-                ForEach(popularGenres) { genre in
-                    Button {
-                        HapticEngine.selection()
-                        store.openSearch(with: genre.name)
-                    } label: {
-                        VStack(spacing: 6) {
-                            Image(systemName: genre.symbol)
-                                .font(.system(size: 18, weight: .semibold))
-                                .foregroundStyle(genre.color)
-                                .frame(width: 40, height: 40)
-                                .background(genre.color.opacity(0.16), in: Circle())
+        HStack(spacing: 10) {
+            ForEach(popularGenres) { genre in
+                Button {
+                    HapticEngine.selection()
+                    store.openSearch(with: genre.name)
+                } label: {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Image(systemName: genre.symbol)
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(Color.white)
+                            .frame(width: 32, height: 32)
+                            .background(genre.color.gradient, in: Circle())
 
+                        VStack(alignment: .leading, spacing: 1) {
                             Text(genre.name)
-                                .font(.footnote.weight(.bold))
+                                .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.primary)
                                 .lineLimit(1)
 
@@ -191,53 +184,61 @@ struct ExploreView: View {
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                         }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 13)
-                        .padding(.horizontal, 6)
-                        .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                     }
-                    .buttonStyle(.plain)
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color(uiColor: .secondarySystemGroupedBackground))
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .stroke(
+                                colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06),
+                                lineWidth: 0.5
+                            )
+                    )
                 }
+                .buttonStyle(CardPressButtonStyle())
             }
-            .padding(.horizontal, AppDesign.horizontalPadding)
         }
+        .padding(.horizontal, AppDesign.horizontalPadding)
     }
 
-    // MARK: - Trending Stars & Tags
+    // MARK: - Clean Trending Tags
 
     private var trendingTagsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionHeaderView(
-                title: "Diễn viên & Thẻ thịnh hành",
-                icon: "person.2.wave.2.fill"
-            )
+            SectionHeaderView(title: "Diễn viên & Thẻ thịnh hành")
 
             ScrollView(.horizontal) {
-                GlassEffectContainer(spacing: 8) {
-                    HStack(spacing: 8) {
-                        ForEach(displayedTags) { tag in
-                            Button {
-                                HapticEngine.selection()
-                                path.append(TagDestination(name: tag.name, slug: tag.slug))
-                            } label: {
-                                HStack(spacing: 3) {
-                                    Text("#")
-                                        .font(.caption.weight(.black))
-                                        .foregroundStyle(store.accentColor)
-                                    Text(tag.name)
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(.primary)
-                                }
-                                .padding(.horizontal, 13)
-                                .padding(.vertical, 8)
-                                .glassEffect(.regular.interactive(), in: Capsule())
+                HStack(spacing: 8) {
+                    ForEach(displayedTags) { tag in
+                        Button {
+                            HapticEngine.selection()
+                            path.append(TagDestination(name: tag.name, slug: tag.slug))
+                        } label: {
+                            HStack(spacing: 3) {
+                                Text("#")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(store.accentColor)
+                                Text(tag.name)
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(.primary)
                             }
-                            .buttonStyle(.plain)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
+                            .overlay(
+                                Capsule()
+                                    .stroke(
+                                        colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06),
+                                        lineWidth: 0.5
+                                    )
+                            )
                         }
+                        .buttonStyle(.plain)
                     }
-                    .padding(.horizontal, AppDesign.horizontalPadding)
-                    .padding(.vertical, 4)
                 }
+                .padding(.horizontal, AppDesign.horizontalPadding)
             }
             .scrollIndicators(.hidden)
         }
