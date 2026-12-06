@@ -21,7 +21,7 @@ struct RootTabView: View {
                 Tab("Thư viện", systemImage: "bookmark", value: AppTab.library) {
                     LibraryView()
                 }
-                .badge(store.continueWatching.count > 0 ? "\(store.continueWatching.count)" : nil)
+                .badge(store.continueWatching.count > 0 ? Text("\(store.continueWatching.count)") : nil)
 
                 Tab("Cài đặt", systemImage: "gearshape", value: AppTab.settings) {
                     SettingsView()
