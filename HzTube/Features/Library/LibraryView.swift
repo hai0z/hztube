@@ -36,11 +36,16 @@ private enum LibrarySegment: String, CaseIterable, Identifiable {
         case .continueWatching:
             return "Tiến trình xem sẽ tự động lưu lại để bạn xem tiếp bất cứ lúc nào."
         case .favorites:
-            return "Chạm biểu tượng trái tim trên bất kỳ video nào để lưu vào đây."
+            return "Chạm biểu tượng + trên phim để lưu vào bộ sưu tập cá nhân."
         case .history:
             return "Các video bạn đã mở xem sẽ hiển thị tại đây."
         }
     }
+}
+
+private enum LibraryDisplayMode: String {
+    case grid
+    case list
 }
 
 struct LibraryView: View {
@@ -49,7 +54,13 @@ struct LibraryView: View {
 
     @State private var path = NavigationPath()
     @State private var activeSegment: LibrarySegment = .continueWatching
+    @State private var displayMode: LibraryDisplayMode = .grid
     @State private var clearTarget: LibrarySegment?
+
+    private let gridColumns = [
+        GridItem(.flexible(), spacing: 14),
+        GridItem(.flexible(), spacing: 14)
+    ]
 
     private var currentMovies: [Movie] {
         switch activeSegment {
@@ -64,55 +75,27 @@ struct LibraryView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            List {
-                // Section 1: Apple Reminders × Home 2x2 Stat Tiles (Inspired by LoL Tracker RadarPanelView)
-                Section {
-                    libraryStatGrid
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
-                }
-
-                // Section 2: Native Inset-Grouped Media Rows with Swipe Actions
-                Section {
-                    if currentMovies.isEmpty {
-                        ContentUnavailableView {
-                            Label(activeSegment.emptyTitle, systemImage: activeSegment.emptySymbol)
-                        } description: {
-                            Text(activeSegment.emptyDescription)
-                        } actions: {
-                            Button {
-                                HapticEngine.selection()
-                                store.selectedTab = .explore
-                            } label: {
-                                Label("Khám phá ngay", systemImage: "safari")
-                            }
-                            .buttonStyle(.glassProminent)
-                            .tint(store.accentColor)
-                        }
-                        .listRowBackground(Color.clear)
-                    } else {
-                        ForEach(currentMovies) { movie in
-                            libraryRow(for: movie)
-                        }
-                    }
-                } header: {
-                    HStack {
-                        Text(activeSegment.sectionTitle)
-                        Spacer()
-                        Text("\(currentMovies.count)")
-                            .monospacedDigit()
-                            .contentTransition(.numericText())
-                    }
+            Group {
+                if displayMode == .grid {
+                    gridLibraryContent
+                } else {
+                    listLibraryContent
                 }
             }
-            .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden)
-            .background(CinemaAmbientBackground(theme: store.theme, style: .grouped))
-            .scrollEdgeEffectStyle(.soft, for: .all)
             .navigationTitle("Thư viện")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button {
+                        HapticEngine.selection()
+                        withAnimation(.snappy) {
+                            displayMode = displayMode == .grid ? .list : .grid
+                        }
+                    } label: {
+                        Image(systemName: displayMode == .grid ? "list.bullet" : "square.grid.2x2")
+                    }
+                    .accessibilityLabel(displayMode == .grid ? "Chuyển sang danh sách" : "Chuyển sang lưới")
+
                     if !store.continueWatching.isEmpty || !store.history.isEmpty || !store.favorites.isEmpty {
                         Menu {
                             if !store.continueWatching.isEmpty {
@@ -186,6 +169,100 @@ struct LibraryView: View {
             } message: {
                 Text("Thao tác này không thể hoàn tác. Bạn có chắc muốn tiếp tục?")
             }
+        }
+    }
+
+    // MARK: - Infuse 8 Style Poster Grid Mode
+
+    private var gridLibraryContent: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 22) {
+                libraryStatGrid
+                    .padding(.horizontal, AppDesign.horizontalPadding)
+
+                VStack(alignment: .leading, spacing: 14) {
+                    SectionHeaderView(
+                        title: activeSegment.sectionTitle,
+                        subtitle: "\(currentMovies.count) video"
+                    )
+
+                    if currentMovies.isEmpty {
+                        emptySegmentCard
+                            .padding(.top, 16)
+                    } else {
+                        LazyVGrid(columns: gridColumns, spacing: 18) {
+                            ForEach(currentMovies) { movie in
+                                let tid = "library-grid-\(activeSegment.rawValue)-\(movie.url)"
+                                MovieCardView(
+                                    movie: movie,
+                                    transitionID: tid,
+                                    namespace: zoomNamespace
+                                ) { dest in
+                                    path.append(dest)
+                                }
+                            }
+                        }
+                        .padding(.horizontal, AppDesign.horizontalPadding)
+                    }
+                }
+            }
+            .padding(.top, 8)
+            .padding(.bottom, 32)
+        }
+        .scrollIndicators(.hidden)
+        .scrollEdgeEffectStyle(.soft, for: .all)
+        .background(CinemaAmbientBackground(theme: store.theme))
+    }
+
+    // MARK: - Native Inset-Grouped List Mode (Dual Swipe Actions)
+
+    private var listLibraryContent: some View {
+        List {
+            Section {
+                libraryStatGrid
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+            }
+
+            Section {
+                if currentMovies.isEmpty {
+                    emptySegmentCard
+                        .listRowBackground(Color.clear)
+                } else {
+                    ForEach(currentMovies) { movie in
+                        libraryRow(for: movie)
+                    }
+                }
+            } header: {
+                HStack {
+                    Text(activeSegment.sectionTitle)
+                    Spacer()
+                    Text("\(currentMovies.count)")
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(CinemaAmbientBackground(theme: store.theme, style: .grouped))
+        .scrollEdgeEffectStyle(.soft, for: .all)
+    }
+
+    private var emptySegmentCard: some View {
+        ContentUnavailableView {
+            Label(activeSegment.emptyTitle, systemImage: activeSegment.emptySymbol)
+        } description: {
+            Text(activeSegment.emptyDescription)
+        } actions: {
+            Button {
+                HapticEngine.selection()
+                store.selectedTab = .explore
+            } label: {
+                Label("Khám phá ngay", systemImage: "safari")
+            }
+            .buttonStyle(.glassProminent)
+            .tint(store.accentColor)
         }
     }
 
@@ -355,10 +432,9 @@ struct LibraryView: View {
             path.append(destination)
         } label: {
             HStack(spacing: 12) {
-                // Crisp 16:10 Thumbnail
                 ZStack(alignment: .bottom) {
                     Color.clear
-                        .frame(width: 96, height: 60)
+                        .frame(width: 96, height: 54)
                         .overlay {
                             CachedAsyncImage(urlString: movie.thumbnail, contentMode: .fill, maxPixelSize: 320)
                         }
@@ -368,14 +444,13 @@ struct LibraryView: View {
                         LightweightProgressBar(progress: progress.clampedProgress, tint: store.accentColor)
                     }
                 }
-                .frame(width: 96, height: 60)
+                .frame(width: 96, height: 54)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .stroke(Color.white.opacity(0.10), lineWidth: 0.5)
                 )
 
-                // Metadata
                 VStack(alignment: .leading, spacing: 4) {
                     Text(movie.title)
                         .font(.subheadline.weight(.semibold))
@@ -384,7 +459,7 @@ struct LibraryView: View {
 
                     HStack(spacing: 6) {
                         if let code = movie.code, !code.isEmpty {
-                            Text(code)
+                            Text(code.uppercased())
                                 .font(.caption2.weight(.semibold).monospacedDigit())
                                 .foregroundStyle(store.accentColor)
                         }

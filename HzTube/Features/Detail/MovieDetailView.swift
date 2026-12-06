@@ -526,19 +526,40 @@ struct MovieDetailView: View {
                 .padding(.horizontal, AppDesign.horizontalPadding)
 
             ScrollView(.horizontal) {
-                HStack(spacing: 8) {
+                HStack(spacing: 9) {
                     ForEach(tags) { tag in
+                        let initial = String(tag.name.prefix(1)).uppercased()
                         Button {
                             HapticEngine.selection()
                             onSelectTag(TagDestination(name: tag.name, slug: tag.name))
                         } label: {
-                            Text(tag.name)
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(.primary)
-                                .padding(.horizontal, 13)
-                                .padding(.vertical, 7)
-                                .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
-                                .contentShape(Capsule())
+                            HStack(spacing: 8) {
+                                Text(initial)
+                                    .font(.caption2.weight(.heavy))
+                                    .foregroundStyle(Color.white)
+                                    .frame(width: 24, height: 24)
+                                    .background(store.accentColor.gradient, in: Circle())
+
+                                Text(tag.name)
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(.primary)
+
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(.tertiary)
+                            }
+                            .padding(.leading, 5)
+                            .padding(.trailing, 11)
+                            .padding(.vertical, 5)
+                            .background(Color(uiColor: .secondarySystemBackground), in: Capsule())
+                            .overlay(
+                                Capsule()
+                                    .stroke(
+                                        colorScheme == .dark ? Color.white.opacity(0.09) : Color.black.opacity(0.06),
+                                        lineWidth: 0.5
+                                    )
+                            )
+                            .contentShape(Capsule())
                         }
                         .buttonStyle(.plain)
                     }

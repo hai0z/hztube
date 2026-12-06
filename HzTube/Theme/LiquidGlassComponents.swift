@@ -118,7 +118,7 @@ struct FloatingToastBanner: View {
     }
 }
 
-// MARK: - Clean Apple Section Header
+// MARK: - Apple TV+ Editorial Section Header (Bold Display Title + Chevron Affordance)
 
 struct SectionHeaderView: View {
     let title: String
@@ -132,9 +132,23 @@ struct SectionHeaderView: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.title3.weight(.bold))
-                    .foregroundStyle(.primary)
+                if let action, actionTitle == nil {
+                    Button(action: action) {
+                        HStack(spacing: 4) {
+                            Text(title)
+                                .font(.title2.weight(.bold))
+                                .foregroundStyle(.primary)
+                            Image(systemName: "chevron.right")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Text(title)
+                        .font(.title2.weight(.bold))
+                        .foregroundStyle(.primary)
+                }
 
                 if let subtitle {
                     Text(subtitle)
