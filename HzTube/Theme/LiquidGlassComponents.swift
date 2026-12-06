@@ -108,7 +108,13 @@ struct FloatingToastBanner: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
-            .glassEffect(.regular.interactive(), in: Capsule())
+            .background {
+                Capsule()
+                    .fill(Color.clear)
+                    .glassEffect(.regular, in: Capsule())
+                    .allowsHitTesting(false)
+            }
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
     }
@@ -160,7 +166,29 @@ struct SectionHeaderView: View {
     }
 }
 
-// MARK: - Media Overlay Liquid Glass Pill (Used ONLY over Artwork / Video)
+// MARK: - Zero-Overhead GPU Progress Bar (Replaces UIProgressView in Scrolling Cards)
+
+struct LightweightProgressBar: View {
+    let progress: Double
+    let tint: Color
+    var height: CGFloat = 3
+
+    var body: some View {
+        let clamped = min(1.0, max(0.0, progress))
+        ZStack(alignment: .leading) {
+            Rectangle()
+                .fill(Color.white.opacity(0.24))
+
+            Rectangle()
+                .fill(tint)
+                .scaleEffect(x: max(0.001, clamped), y: 1, anchor: .leading)
+        }
+        .frame(height: height)
+        .allowsHitTesting(false)
+    }
+}
+
+// MARK: - Media Overlay Liquid Glass Pill (Used ONLY over Static Artwork / Video)
 
 struct MediaGlassBadge: View {
     let text: String

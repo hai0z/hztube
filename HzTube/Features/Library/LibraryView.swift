@@ -355,10 +355,7 @@ struct LibraryView: View {
                         .clipped()
 
                     if let progress {
-                        ProgressView(value: progress.clampedProgress)
-                            .progressViewStyle(.linear)
-                            .tint(store.accentColor)
-                            .scaleEffect(x: 1, y: 0.75, anchor: .bottom)
+                        LightweightProgressBar(progress: progress.clampedProgress, tint: store.accentColor)
                     }
                 }
                 .frame(width: 96, height: 60)

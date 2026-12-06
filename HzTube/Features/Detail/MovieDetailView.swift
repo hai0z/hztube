@@ -121,7 +121,7 @@ struct MovieDetailView: View {
         ZStack {
             Color.black
 
-            if activeStreamURL != nil {
+            if activeStreamURL != nil && !isFullscreen {
                 LiquidGlassVideoPlayer(
                     controller: playerController,
                     title: detail?.title ?? movie.title,

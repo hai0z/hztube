@@ -36,6 +36,7 @@ final class VideoPlayerController: NSObject {
 
     private var pendingSeekTime: Double?
     private var lastSavedTime: Double = 0
+    private var lastStreamRequest: (url: String, referer: String, origin: String)?
     private var onProgressCallback: ((Double, Double) -> Void)?
 
     override init() {
@@ -104,6 +105,8 @@ final class VideoPlayerController: NSObject {
     }
 
     func loadStream(urlString: String, referer: String, origin: String, resumeTime: Double? = nil) {
+        lastStreamRequest = (url: urlString, referer: referer, origin: origin)
+
         guard let url = URL(string: urlString) else {
             hasFailed = true
             isBuffering = false
@@ -112,6 +115,7 @@ final class VideoPlayerController: NSObject {
 
         hasFailed = false
         isBuffering = true
+        isPlaying = true
         pendingSeekTime = resumeTime
 
         let headers: [String: String] = [
@@ -145,6 +149,7 @@ final class VideoPlayerController: NSObject {
                     }
                 case .failed:
                     self.isBuffering = false
+                    self.isPlaying = false
                     self.hasFailed = true
                 default:
                     break
@@ -155,6 +160,13 @@ final class VideoPlayerController: NSObject {
         player.replaceCurrentItem(with: item)
         player.isMuted = isMuted
         player.playImmediately(atRate: currentSpeed)
+    }
+
+    func retryLoad() {
+        guard let req = lastStreamRequest else { return }
+        HapticEngine.selection()
+        let resume = currentTime >= 3 ? currentTime : nil
+        loadStream(urlString: req.url, referer: req.referer, origin: req.origin, resumeTime: resume)
     }
 
     func attachPictureInPicture(to playerLayer: AVPlayerLayer) {
@@ -194,9 +206,13 @@ final class VideoPlayerController: NSObject {
 
     func togglePlay() {
         HapticEngine.impact(.medium)
-        if isPlaying {
+        let shouldPause = player.timeControlStatus != .paused || player.rate > 0 || isPlaying
+        if shouldPause {
             player.pause()
+            isPlaying = false
+            isBuffering = false
         } else {
+            isPlaying = true
             player.playImmediately(atRate: currentSpeed)
         }
     }
@@ -215,7 +231,7 @@ final class VideoPlayerController: NSObject {
     func setSpeed(_ rate: Float) {
         HapticEngine.selection()
         currentSpeed = rate
-        if isPlaying {
+        if player.timeControlStatus != .paused || player.rate > 0 || isPlaying {
             player.rate = rate
         }
     }
@@ -223,8 +239,9 @@ final class VideoPlayerController: NSObject {
     func seek(to seconds: Double) {
         let clamped = max(0, duration > 0 ? min(seconds, duration) : seconds)
         let target = CMTime(seconds: clamped, preferredTimescale: 600)
+        let tolerance = CMTime(seconds: 0.5, preferredTimescale: 600)
         currentTime = clamped
-        player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
+        player.seek(to: target, toleranceBefore: tolerance, toleranceAfter: tolerance)
     }
 
     func seekBy(_ delta: Double) {
@@ -236,6 +253,7 @@ final class VideoPlayerController: NSObject {
         HapticEngine.selection()
         pendingSeekTime = nil
         seek(to: 0)
+        isPlaying = true
         player.playImmediately(atRate: currentSpeed)
     }
 
@@ -244,6 +262,7 @@ final class VideoPlayerController: NSObject {
             onProgressCallback?(currentTime, duration)
         }
         player.pause()
+        isPlaying = false
     }
 
     func cleanup() {
@@ -286,6 +305,7 @@ private struct AVPlayerSurfaceView: UIViewRepresentable {
     func makeUIView(context: Context) -> PlayerLayerHostView {
         let view = PlayerLayerHostView()
         view.backgroundColor = .black
+        view.isUserInteractionEnabled = false
         view.playerLayer.player = controller.player
         view.playerLayer.videoGravity = isFillMode ? .resizeAspectFill : .resizeAspect
         controller.attachPictureInPicture(to: view.playerLayer)
@@ -309,6 +329,7 @@ private struct AVPlayerSurfaceView: UIViewRepresentable {
 private struct AirPlayRoutePickerView: UIViewRepresentable {
     func makeUIView(context: Context) -> AVRoutePickerView {
         let picker = AVRoutePickerView()
+        picker.backgroundColor = .clear
         picker.tintColor = .white
         picker.activeTintColor = UIColor.systemBlue
         picker.prioritizesVideoDevices = true
@@ -364,113 +385,46 @@ struct LiquidGlassVideoPlayer: View {
     }
 
     var body: some View {
-        GeometryReader { geo in
-            ZStack {
-                Color.black
+        ZStack {
+            Color.black
 
-                // 1. Native Hardware AVPlayerLayer Surface
-                AVPlayerSurfaceView(controller: controller, isFillMode: controller.isFillMode)
-                    .ignoresSafeArea(edges: isFullscreen ? .all : [])
+            // 1. Native Hardware AVPlayerLayer Surface (non-interactive)
+            AVPlayerSurfaceView(controller: controller, isFillMode: controller.isFillMode)
+                .ignoresSafeArea(edges: isFullscreen ? .all : [])
+                .allowsHitTesting(false)
 
-                // 2. Gesture Layer (Single-tap controls toggle + Double-tap ±10s seek)
-                if !isLocked {
-                    HStack(spacing: 0) {
-                        Color.clear
-                            .contentShape(Rectangle())
-                            .onTapGesture(count: 2) {
-                                triggerDoubleTapSeek(.backward)
-                            }
-                            .onTapGesture(count: 1) {
-                                toggleControls()
-                            }
+            // 2. Background Gesture Layer (Single-tap controls toggle + Double-tap ±10s seek)
+            if !isLocked {
+                backgroundGestureLayer
+                    .zIndex(1)
+            }
 
-                        Color.clear
-                            .contentShape(Rectangle())
-                            .onTapGesture(count: 1) {
-                                toggleControls()
-                            }
+            // 3. Double-Tap Liquid Glass Seek Ripple
+            if let side = seekRippleSide {
+                seekRippleOverlay(side: side)
+                    .zIndex(5)
+            }
 
-                        Color.clear
-                            .contentShape(Rectangle())
-                            .onTapGesture(count: 2) {
-                                triggerDoubleTapSeek(.forward)
-                            }
-                            .onTapGesture(count: 1) {
-                                toggleControls()
-                            }
-                    }
-                }
+            // 4. Liquid Glass HUD Overlay (Native iOS 26 .buttonStyle(.glass) for 100% reliable taps)
+            if !isLocked && controlsVisible {
+                hudOverlay
+                    .zIndex(10)
+                    .transition(.opacity)
+            }
 
-                // 3. Double-Tap Liquid Glass Seek Ripple
-                if let side = seekRippleSide {
-                    HStack {
-                        if side == .forward { Spacer() }
-                        VStack(spacing: 4) {
-                            Image(systemName: side == .backward ? "gobackward.10" : "goforward.10")
-                                .font(.system(size: isFullscreen ? 30 : 22, weight: .bold))
-                            Text(side == .backward ? "-10s" : "+10s")
-                                .font(.caption.weight(.heavy))
-                        }
-                        .foregroundStyle(.white)
-                        .frame(width: isFullscreen ? 94 : 74, height: isFullscreen ? 94 : 74)
-                        .glassEffect(.clear, in: Circle())
-                        .padding(.horizontal, isFullscreen ? 64 : 26)
-                        if side == .backward { Spacer() }
-                    }
-                    .id(seekRippleID)
-                    .transition(.scale(scale: 0.72).combined(with: .opacity))
-                    .allowsHitTesting(false)
-                }
+            // 5. Locked Screen Overlay + Unlock Glass Pill
+            if isLocked {
+                lockedOverlay
+                    .zIndex(20)
+            }
 
-                // 4. Locked Screen Floating Glass Pill
-                if isLocked {
-                    VStack {
-                        Spacer()
-                        Button {
-                            HapticEngine.notification(.warning)
-                            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-                                isLocked = false
-                                controlsVisible = true
-                            }
-                            scheduleAutoHide()
-                        } label: {
-                            HStack(spacing: 7) {
-                                Image(systemName: "lock.fill")
-                                    .font(.caption.weight(.bold))
-                                Text(isFullscreen ? "Màn hình đã khóa • Chạm để mở khóa" : "Đã khóa • Mở")
-                                    .font(.caption.weight(.bold))
-                            }
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 10)
-                            .glassEffect(.regular.interactive(), in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.bottom, isFullscreen ? 28 : 14)
-                    }
-                }
-
-                // 5. Liquid Glass HUD Overlay
-                if !isLocked && controlsVisible {
-                    hudOverlay(in: geo.size)
-                        .transition(.opacity.animation(.easeInOut(duration: 0.22)))
-                }
-
-                // 6. Failure Overlay
-                if controller.hasFailed {
-                    VStack(spacing: 10) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.largeTitle)
-                            .foregroundStyle(store.accentColor)
-                        Text("Không thể phát luồng video này")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white)
-                    }
-                    .padding(20)
-                    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                }
+            // 6. Failure Overlay with Retry Action
+            if controller.hasFailed {
+                failureOverlay
+                    .zIndex(30)
             }
         }
+        .environment(\.colorScheme, .dark)
         .onAppear {
             scheduleAutoHide()
         }
@@ -489,14 +443,131 @@ struct LiquidGlassVideoPlayer: View {
         }
     }
 
+    // MARK: - Background Gesture Layer
+
+    private var backgroundGestureLayer: some View {
+        HStack(spacing: 0) {
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2) {
+                    triggerDoubleTapSeek(.backward)
+                }
+                .onTapGesture(count: 1) {
+                    toggleControls()
+                }
+
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture(count: 1) {
+                    toggleControls()
+                }
+
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2) {
+                    triggerDoubleTapSeek(.forward)
+                }
+                .onTapGesture(count: 1) {
+                    toggleControls()
+                }
+        }
+    }
+
+    // MARK: - Seek Ripple Overlay
+
+    private func seekRippleOverlay(side: SeekSide) -> some View {
+        HStack {
+            if side == .forward { Spacer() }
+            VStack(spacing: 4) {
+                Image(systemName: side == .backward ? "gobackward.10" : "goforward.10")
+                    .font(.system(size: isFullscreen ? 28 : 20, weight: .bold))
+                Text(side == .backward ? "-10s" : "+10s")
+                    .font(.caption.weight(.heavy))
+            }
+            .foregroundStyle(Color.white)
+            .frame(width: isFullscreen ? 92 : 70, height: isFullscreen ? 92 : 70)
+            .glassEffect(.clear, in: Circle())
+            .padding(.horizontal, isFullscreen ? 64 : 24)
+            if side == .backward { Spacer() }
+        }
+        .id(seekRippleID)
+        .transition(.scale(scale: 0.72).combined(with: .opacity))
+        .allowsHitTesting(false)
+    }
+
+    // MARK: - Locked Overlay
+
+    private var lockedOverlay: some View {
+        ZStack(alignment: .bottom) {
+            Color.clear
+                .contentShape(Rectangle())
+
+            Button {
+                HapticEngine.notification(.warning)
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                    isLocked = false
+                    controlsVisible = true
+                }
+                scheduleAutoHide()
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "lock.fill")
+                        .font(.caption.weight(.bold))
+                    Text(isFullscreen ? "Màn hình đã khóa · Chạm để mở" : "Đã khóa · Mở")
+                        .font(.caption.weight(.bold))
+                }
+                .foregroundStyle(Color.white)
+            }
+            .buttonStyle(.glass)
+            .buttonBorderShape(.capsule)
+            .controlSize(isFullscreen ? ControlSize.regular : ControlSize.small)
+            .padding(.bottom, isFullscreen ? 28 : 14)
+        }
+    }
+
+    // MARK: - Failure Overlay
+
+    private var failureOverlay: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.title)
+                .foregroundStyle(store.accentColor)
+
+            Text("Không thể phát luồng video này")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.white)
+
+            Button {
+                controller.retryLoad()
+            } label: {
+                Label("Thử lại", systemImage: "arrow.clockwise")
+                    .font(.caption.weight(.bold))
+            }
+            .buttonStyle(.glassProminent)
+            .buttonBorderShape(.capsule)
+            .controlSize(.small)
+            .tint(store.accentColor)
+        }
+        .padding(18)
+        .background {
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(Color.black.opacity(0.68))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .stroke(Color.white.opacity(0.18), lineWidth: 0.5)
+                )
+                .allowsHitTesting(false)
+        }
+    }
+
     // MARK: - HUD Overlay
 
-    private func hudOverlay(in containerSize: CGSize) -> some View {
+    private var hudOverlay: some View {
         ZStack {
-            // Subtle Top & Bottom Scrim Gradients
+            // Subtle Top & Bottom Scrim Gradients (never block taps)
             VStack(spacing: 0) {
                 LinearGradient(
-                    colors: [.black.opacity(0.72), .black.opacity(0.22), .clear],
+                    colors: [Color.black.opacity(0.72), Color.black.opacity(0.20), Color.clear],
                     startPoint: .top,
                     endPoint: .bottom
                 )
@@ -505,123 +576,130 @@ struct LiquidGlassVideoPlayer: View {
                 Spacer()
 
                 LinearGradient(
-                    colors: [.clear, .black.opacity(0.32), .black.opacity(0.84)],
+                    colors: [Color.clear, Color.black.opacity(0.32), Color.black.opacity(0.84)],
                     startPoint: .top,
                     endPoint: .bottom
                 )
-                .frame(height: isFullscreen ? 136 : 74)
+                .frame(height: isFullscreen ? 136 : 78)
             }
             .allowsHitTesting(false)
 
             VStack(spacing: 0) {
-                // TOP BAR
                 topBar
 
                 Spacer(minLength: 4)
 
-                // CENTER PLAYBACK TRIO
                 centerPlaybackTrio
 
                 Spacer(minLength: 4)
 
-                // RESUME BANNER
                 if showResumeBanner, let savedResumeTime {
                     resumeBanner(time: savedResumeTime)
-                        .padding(.bottom, 6)
+                        .padding(.bottom, 4)
                 }
 
-                // BOTTOM SCRUBBER & ACTIONS
-                bottomBar(containerWidth: containerSize.width)
+                bottomBar
             }
-            .padding(.horizontal, isFullscreen ? 26 : 12)
-            .padding(.top, isFullscreen ? 16 : 8)
-            .padding(.bottom, isFullscreen ? 18 : 8)
+            .padding(.horizontal, isFullscreen ? 24 : 10)
+            .padding(.top, isFullscreen ? 16 : 6)
+            .padding(.bottom, isFullscreen ? 16 : 6)
         }
     }
 
     // MARK: - Top Control Bar
 
     private var topBar: some View {
-        HStack(spacing: 10) {
+        let ctrlSize: ControlSize = isFullscreen ? .regular : .small
+
+        return HStack(spacing: 8) {
             if isFullscreen {
                 Button {
                     HapticEngine.impact(.light)
                     onToggleFullscreen()
                 } label: {
                     Image(systemName: "chevron.backward")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 38, height: 38)
-                        .glassEffect(.clear.interactive(), in: Circle())
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(Color.white)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .controlSize(.regular)
             }
 
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 if let code, !code.isEmpty {
                     Text(code)
                         .font(.system(size: isFullscreen ? 11 : 10, weight: .heavy, design: .rounded))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3.5)
-                        .glassEffect(.clear.tint(store.accentColor.opacity(0.55)), in: Capsule())
+                        .foregroundStyle(Color.white)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(store.accentColor.opacity(0.78), in: Capsule())
                 }
 
                 Text(title ?? "Đang phát video")
                     .font(isFullscreen ? .subheadline.weight(.bold) : .caption.weight(.bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color.white)
                     .lineLimit(1)
             }
+            .allowsHitTesting(false)
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 6)
 
-            GlassEffectContainer(spacing: 8) {
-                HStack(spacing: 8) {
-                    // AirPlay Button
-                    AirPlayRoutePickerView()
-                        .frame(width: isFullscreen ? 36 : 30, height: isFullscreen ? 36 : 30)
-                        .glassEffect(.clear.interactive(), in: Circle())
+            HStack(spacing: 6) {
+                // Native AirPlay Route Picker (non-interactive backdrop so UIKit tap passes cleanly)
+                AirPlayRoutePickerView()
+                    .frame(width: isFullscreen ? 38 : 30, height: isFullscreen ? 38 : 30)
+                    .background {
+                        Circle()
+                            .fill(Color.clear)
+                            .glassEffect(.clear, in: Circle())
+                            .allowsHitTesting(false)
+                    }
 
-                    // Picture-in-Picture
-                    if controller.isPiPPossible {
+                GlassEffectContainer(spacing: 6) {
+                    HStack(spacing: 6) {
+                        if controller.isPiPPossible {
+                            Button {
+                                controller.togglePiP()
+                                scheduleAutoHide()
+                            } label: {
+                                Image(systemName: controller.isPiPActive ? "pip.exit" : "pip.enter")
+                                    .font(.system(size: isFullscreen ? 14 : 12, weight: .semibold))
+                                    .foregroundStyle(Color.white)
+                            }
+                            .buttonStyle(.glass)
+                            .buttonBorderShape(.circle)
+                            .controlSize(ctrlSize)
+                        }
+
                         Button {
-                            controller.togglePiP()
+                            controller.toggleFillMode()
                             scheduleAutoHide()
                         } label: {
-                            Image(systemName: controller.isPiPActive ? "pip.exit" : "pip.enter")
-                                .font(.system(size: isFullscreen ? 15 : 13, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .frame(width: isFullscreen ? 36 : 30, height: isFullscreen ? 36 : 30)
-                                .glassEffect(.clear.interactive(), in: Circle())
+                            Image(
+                                systemName: controller.isFillMode
+                                    ? "arrow.down.right.and.arrow.up.left"
+                                    : "arrow.up.left.and.arrow.down.right"
+                            )
+                            .font(.system(size: isFullscreen ? 14 : 11, weight: .semibold))
+                            .foregroundStyle(Color.white)
                         }
-                        .buttonStyle(.plain)
-                    }
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.circle)
+                        .controlSize(ctrlSize)
 
-                    // Aspect Fit / Fill
-                    Button {
-                        controller.toggleFillMode()
-                        scheduleAutoHide()
-                    } label: {
-                        Image(systemName: controller.isFillMode ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                            .font(.system(size: isFullscreen ? 15 : 12, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: isFullscreen ? 36 : 30, height: isFullscreen ? 36 : 30)
-                            .glassEffect(.clear.interactive(), in: Circle())
+                        Button {
+                            controller.toggleMute()
+                            scheduleAutoHide()
+                        } label: {
+                            Image(systemName: controller.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                                .font(.system(size: isFullscreen ? 14 : 12, weight: .semibold))
+                                .foregroundStyle(Color.white)
+                        }
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.circle)
+                        .controlSize(ctrlSize)
                     }
-                    .buttonStyle(.plain)
-
-                    // Mute Toggle
-                    Button {
-                        controller.toggleMute()
-                        scheduleAutoHide()
-                    } label: {
-                        Image(systemName: controller.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                            .font(.system(size: isFullscreen ? 15 : 13, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: isFullscreen ? 36 : 30, height: isFullscreen ? 36 : 30)
-                            .glassEffect(.clear.interactive(), in: Circle())
-                    }
-                    .buttonStyle(.plain)
                 }
             }
         }
@@ -630,53 +708,52 @@ struct LiquidGlassVideoPlayer: View {
     // MARK: - Center Liquid Glass Playback Trio
 
     private var centerPlaybackTrio: some View {
-        GlassEffectContainer(spacing: isFullscreen ? 32 : 20) {
-            HStack(spacing: isFullscreen ? 32 : 20) {
+        GlassEffectContainer(spacing: isFullscreen ? 30 : 18) {
+            HStack(spacing: isFullscreen ? 30 : 18) {
                 Button {
                     controller.seekBy(-10)
                     scheduleAutoHide()
                 } label: {
                     Image(systemName: "gobackward.10")
-                        .font(.system(size: isFullscreen ? 24 : 18, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: isFullscreen ? 56 : 42, height: isFullscreen ? 56 : 42)
-                        .glassEffect(.clear.interactive(), in: Circle())
+                        .font(.system(size: isFullscreen ? 22 : 16, weight: .semibold))
+                        .foregroundStyle(Color.white)
+                        .frame(width: isFullscreen ? 42 : 28, height: isFullscreen ? 42 : 28)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
 
                 Button {
                     controller.togglePlay()
                     scheduleAutoHide()
                 } label: {
-                    Group {
+                    ZStack {
                         if controller.isBuffering {
                             ProgressView()
-                                .tint(.white)
-                                .scaleEffect(isFullscreen ? 1.25 : 0.95)
+                                .tint(Color.white)
                         } else {
                             Image(systemName: controller.isPlaying ? "pause.fill" : "play.fill")
-                                .font(.system(size: isFullscreen ? 32 : 23, weight: .bold))
-                                .foregroundStyle(.white)
+                                .font(.system(size: isFullscreen ? 28 : 20, weight: .bold))
+                                .foregroundStyle(Color.white)
                                 .contentTransition(.symbolEffect(.replace))
-                                .offset(x: controller.isPlaying ? 0 : 2)
+                                .offset(x: controller.isPlaying ? 0 : 1.5)
                         }
                     }
-                    .frame(width: isFullscreen ? 74 : 54, height: isFullscreen ? 74 : 54)
-                    .glassEffect(.regular.tint(.black.opacity(0.25)).interactive(), in: Circle())
+                    .frame(width: isFullscreen ? 54 : 38, height: isFullscreen ? 54 : 38)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
 
                 Button {
                     controller.seekBy(10)
                     scheduleAutoHide()
                 } label: {
                     Image(systemName: "goforward.10")
-                        .font(.system(size: isFullscreen ? 24 : 18, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: isFullscreen ? 56 : 42, height: isFullscreen ? 56 : 42)
-                        .glassEffect(.clear.interactive(), in: Circle())
+                        .font(.system(size: isFullscreen ? 22 : 16, weight: .semibold))
+                        .foregroundStyle(Color.white)
+                        .frame(width: isFullscreen ? 42 : 28, height: isFullscreen ? 42 : 28)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
             }
         }
     }
@@ -691,17 +768,18 @@ struct LiquidGlassVideoPlayer: View {
 
             Text("Tiếp tục từ \(TimeFormatterHelper.formatPlaybackTime(time))")
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.white)
 
             Button {
                 onRestartFromBeginning()
             } label: {
                 Text("Xem từ đầu")
                     .font(.caption2.weight(.bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color.white)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3.5)
                     .background(store.accentColor, in: Capsule())
+                    .contentShape(Capsule())
             }
             .buttonStyle(.plain)
 
@@ -710,88 +788,44 @@ struct LiquidGlassVideoPlayer: View {
             } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.75))
+                    .foregroundStyle(Color.white.opacity(0.8))
+                    .frame(width: 22, height: 22)
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain)
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 7)
-        .glassEffect(.regular, in: Capsule())
+        .padding(.vertical, 6)
+        .background {
+            Capsule()
+                .fill(Color.black.opacity(0.68))
+                .overlay(
+                    Capsule()
+                        .stroke(Color.white.opacity(0.18), lineWidth: 0.5)
+                )
+                .allowsHitTesting(false)
+        }
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
     // MARK: - Bottom Bar & Scrubber
 
-    private func bottomBar(containerWidth: CGFloat) -> some View {
-        VStack(spacing: isFullscreen ? 10 : 6) {
-            // Touch-enabled Interactive Scrubber
-            GeometryReader { scrubGeo in
-                let width = max(scrubGeo.size.width, 1)
-                let thumbX = width * progressRatio
+    private var bottomBar: some View {
+        let ctrlSize: ControlSize = isFullscreen ? .regular : .small
+        let pillShape: ButtonBorderShape = isFullscreen ? .capsule : .circle
 
-                ZStack(alignment: .leading) {
-                    // Floating Time Pill while scrubbing
-                    if isScrubbing {
-                        Text(TimeFormatterHelper.formatPlaybackTime(scrubTime))
-                            .font(.caption2.weight(.heavy).monospacedDigit())
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
-                            .glassEffect(.regular.tint(store.accentColor.opacity(0.5)), in: Capsule())
-                            .position(
-                                x: min(max(36, thumbX), width - 36),
-                                y: -16
-                            )
-                    }
+        return VStack(spacing: isFullscreen ? 8 : 4) {
+            scrubberTrack
 
-                    Capsule()
-                        .fill(Color.white.opacity(0.28))
-                        .frame(height: isScrubbing ? 6 : 4)
-
-                    Capsule()
-                        .fill(store.accentColor)
-                        .frame(width: thumbX, height: isScrubbing ? 6 : 4)
-
-                    Circle()
-                        .fill(Color.white)
-                        .frame(width: isScrubbing ? 16 : 12, height: isScrubbing ? 16 : 12)
-                        .shadow(color: .black.opacity(0.4), radius: 3)
-                        .position(x: thumbX, y: scrubGeo.size.height / 2)
-                        .animation(.spring(response: 0.25, dampingFraction: 0.75), value: isScrubbing)
-                }
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { value in
-                            guard controller.duration > 0 else { return }
-                            if !isScrubbing {
-                                isScrubbing = true
-                                cancelAutoHide()
-                            }
-                            let ratio = min(1.0, max(0.0, value.location.x / width))
-                            scrubTime = ratio * controller.duration
-                        }
-                        .onEnded { _ in
-                            if isScrubbing {
-                                controller.seek(to: scrubTime)
-                                isScrubbing = false
-                                scheduleAutoHide()
-                            }
-                        }
-                )
-            }
-            .frame(height: 22)
-
-            // Time & Bottom Action Cluster
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 HStack(spacing: 4) {
                     Text(TimeFormatterHelper.formatPlaybackTime(displayedTime))
                         .font(.caption2.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Color.white)
 
                     Text("/")
                         .font(.caption2)
-                        .foregroundStyle(.white.opacity(0.55))
+                        .foregroundStyle(Color.white.opacity(0.55))
 
                     Button {
                         HapticEngine.selection()
@@ -804,19 +838,21 @@ struct LiquidGlassVideoPlayer: View {
                                 : TimeFormatterHelper.formatPlaybackTime(controller.duration)
                         )
                         .font(.caption2.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(.white.opacity(0.88))
+                        .foregroundStyle(Color.white.opacity(0.9))
+                        .padding(.vertical, 4)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
 
-                Spacer(minLength: 8)
+                Spacer(minLength: 6)
 
-                GlassEffectContainer(spacing: 8) {
-                    HStack(spacing: 8) {
+                GlassEffectContainer(spacing: 6) {
+                    HStack(spacing: 6) {
                         // Lock Screen
                         Button {
                             HapticEngine.notification(.warning)
-                            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                            withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
                                 isLocked = true
                                 controlsVisible = false
                             }
@@ -830,14 +866,13 @@ struct LiquidGlassVideoPlayer: View {
                                         .font(.caption2.weight(.bold))
                                 }
                             }
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, isFullscreen ? 11 : 8)
-                            .padding(.vertical, 6)
-                            .glassEffect(.clear.interactive(), in: Capsule())
+                            .foregroundStyle(Color.white)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(pillShape)
+                        .controlSize(ctrlSize)
 
-                        // Speed Picker Menu
+                        // Speed Picker Menu (Native iOS 26 Glass Menu)
                         Menu {
                             ForEach(speedOptions, id: \.self) { rate in
                                 Button {
@@ -853,7 +888,7 @@ struct LiquidGlassVideoPlayer: View {
                                 }
                             }
                         } label: {
-                            HStack(spacing: 4) {
+                            HStack(spacing: 3) {
                                 if isFullscreen {
                                     Image(systemName: "speedometer")
                                         .font(.caption2.weight(.bold))
@@ -861,11 +896,11 @@ struct LiquidGlassVideoPlayer: View {
                                 Text("\(String(format: "%g", Double(controller.currentSpeed)))x")
                                     .font(.caption2.weight(.bold).monospacedDigit())
                             }
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .glassEffect(.clear.interactive(), in: Capsule())
+                            .foregroundStyle(Color.white)
                         }
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.capsule)
+                        .controlSize(ctrlSize)
 
                         // Quality Picker Menu in Fullscreen
                         if isFullscreen && variants.count > 1 {
@@ -886,11 +921,12 @@ struct LiquidGlassVideoPlayer: View {
                             } label: {
                                 Text(activeVariant?.shortTag ?? "HD")
                                     .font(.caption2.weight(.heavy))
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 6)
-                                    .glassEffect(.clear.tint(store.accentColor.opacity(0.45)).interactive(), in: Capsule())
+                                    .foregroundStyle(Color.white)
                             }
+                            .buttonStyle(.glassProminent)
+                            .buttonBorderShape(.capsule)
+                            .controlSize(ctrlSize)
+                            .tint(store.accentColor)
                         }
 
                         // Fullscreen Toggle
@@ -900,22 +936,86 @@ struct LiquidGlassVideoPlayer: View {
                         } label: {
                             HStack(spacing: 4) {
                                 Image(systemName: isFullscreen ? "arrow.down.right.and.arrow.up.left" : "viewfinder")
-                                    .font(.system(size: isFullscreen ? 13 : 12, weight: .bold))
+                                    .font(.system(size: isFullscreen ? 13 : 11, weight: .bold))
                                 if isFullscreen {
                                     Text("Thu nhỏ")
                                         .font(.caption2.weight(.bold))
                                 }
                             }
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, isFullscreen ? 11 : 8)
-                            .padding(.vertical, 6)
-                            .glassEffect(.clear.interactive(), in: Capsule())
+                            .foregroundStyle(Color.white)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(pillShape)
+                        .controlSize(ctrlSize)
                     }
                 }
             }
         }
+    }
+
+    // MARK: - Interactive Scrubber (Offset-based, Zero Overlap)
+
+    private var scrubberTrack: some View {
+        GeometryReader { scrubGeo in
+            let width = max(scrubGeo.size.width, 1)
+            let thumbSize: CGFloat = isScrubbing ? 16 : 12
+            let thumbX = width * progressRatio
+            let clampedThumbOffset = min(max(0, thumbX - thumbSize / 2), max(0, width - thumbSize))
+
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.white.opacity(0.28))
+                    .frame(height: isScrubbing ? 6 : 4)
+
+                Capsule()
+                    .fill(store.accentColor)
+                    .frame(width: thumbX, height: isScrubbing ? 6 : 4)
+
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: thumbSize, height: thumbSize)
+                    .shadow(color: Color.black.opacity(0.45), radius: 3)
+                    .offset(x: clampedThumbOffset)
+                    .animation(.spring(response: 0.22, dampingFraction: 0.78), value: isScrubbing)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .overlay(alignment: .topLeading) {
+                if isScrubbing {
+                    Text(TimeFormatterHelper.formatPlaybackTime(scrubTime))
+                        .font(.caption2.weight(.heavy).monospacedDigit())
+                        .foregroundStyle(Color.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(store.accentColor.opacity(0.92), in: Capsule())
+                        .offset(
+                            x: min(max(0, thumbX - 28), max(0, width - 58)),
+                            y: -30
+                        )
+                        .allowsHitTesting(false)
+                }
+            }
+            .contentShape(Rectangle())
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        guard controller.duration > 0 else { return }
+                        if !isScrubbing {
+                            isScrubbing = true
+                            cancelAutoHide()
+                        }
+                        let ratio = min(1.0, max(0.0, value.location.x / width))
+                        scrubTime = ratio * controller.duration
+                    }
+                    .onEnded { _ in
+                        if isScrubbing {
+                            controller.seek(to: scrubTime)
+                            isScrubbing = false
+                            scheduleAutoHide()
+                        }
+                    }
+            )
+        }
+        .frame(height: 24)
     }
 
     // MARK: - Controls Visibility & Double-Tap Helpers
@@ -935,7 +1035,7 @@ struct LiquidGlassVideoPlayer: View {
         cancelAutoHide()
         guard controller.isPlaying, !isScrubbing, !isLocked else { return }
         hideControlsTask = Task {
-            try? await Task.sleep(for: .seconds(3.8))
+            try? await Task.sleep(for: .seconds(4.0))
             guard !Task.isCancelled else { return }
             if controller.isPlaying && !isScrubbing && !isLocked {
                 withAnimation(.easeInOut(duration: 0.26)) {

@@ -80,7 +80,7 @@ struct MovieCardView: View {
                     endPoint: .bottom
                 )
 
-                // Restrained Overlay Controls (Clear Liquid Glass only on top media controls)
+                // Lightweight Translucent Overlays (Zero .glassEffect for locked 120Hz scrolling)
                 VStack {
                     HStack(alignment: .center, spacing: 6) {
                         if let code = movie.code, !code.isEmpty {
@@ -89,7 +89,11 @@ struct MovieCardView: View {
                                 .foregroundStyle(Color.white)
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 3)
-                                .glassEffect(.clear.tint(Color.black.opacity(0.30)), in: Capsule())
+                                .background(Color.black.opacity(0.56), in: Capsule())
+                                .overlay(
+                                    Capsule()
+                                        .stroke(Color.white.opacity(0.16), lineWidth: 0.5)
+                                )
                         }
 
                         Spacer(minLength: 4)
@@ -103,13 +107,21 @@ struct MovieCardView: View {
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(isFavorite ? AppDesign.heartPink : Color.white)
                                 .symbolEffect(.bounce, value: isFavorite)
-                                .frame(width: 26, height: 26)
-                                .glassEffect(
+                                .frame(width: 28, height: 28)
+                                .background(
                                     isFavorite
-                                        ? Glass.clear.tint(AppDesign.heartPink.opacity(0.32)).interactive()
-                                        : Glass.clear.interactive(),
+                                        ? AppDesign.heartPink.opacity(0.26)
+                                        : Color.black.opacity(0.52),
                                     in: Circle()
                                 )
+                                .overlay(
+                                    Circle()
+                                        .stroke(
+                                            isFavorite ? AppDesign.heartPink.opacity(0.55) : Color.white.opacity(0.18),
+                                            lineWidth: 0.5
+                                        )
+                                )
+                                .contentShape(Circle())
                         }
                         .buttonStyle(.plain)
                     }
@@ -152,14 +164,11 @@ struct MovieCardView: View {
                 }
                 .padding(8)
 
-                // Watch Progress Bar
+                // Watch Progress Bar (Zero-overhead GPU bar)
                 if let progress = watchProgress {
                     VStack {
                         Spacer()
-                        ProgressView(value: progress.clampedProgress)
-                            .progressViewStyle(.linear)
-                            .tint(store.accentColor)
-                            .scaleEffect(x: 1, y: 0.75, anchor: .bottom)
+                        LightweightProgressBar(progress: progress.clampedProgress, tint: store.accentColor)
                     }
                 }
             }

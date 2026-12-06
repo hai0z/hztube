@@ -22,8 +22,12 @@ final class OrientationController {
             .compactMap({ $0 as? UIWindowScene })
             .first else { return }
 
-        if let rootVC = windowScene.windows.first(where: \.isKeyWindow)?.rootViewController {
-            rootVC.setNeedsUpdateOfSupportedInterfaceOrientations()
+        if var topVC = windowScene.windows.first(where: \.isKeyWindow)?.rootViewController {
+            topVC.setNeedsUpdateOfSupportedInterfaceOrientations()
+            while let presented = topVC.presentedViewController {
+                presented.setNeedsUpdateOfSupportedInterfaceOrientations()
+                topVC = presented
+            }
         }
         windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
     }

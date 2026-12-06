@@ -397,8 +397,14 @@ private struct ContinueWatchingCardView: View {
                 Image(systemName: "play.fill")
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(Color.white)
+                    .offset(x: 1)
                     .frame(width: 40, height: 40)
-                    .glassEffect(.clear.interactive(), in: Circle())
+                    .background(Color.black.opacity(0.56), in: Circle())
+                    .overlay(
+                        Circle()
+                            .stroke(Color.white.opacity(0.22), lineWidth: 0.5)
+                    )
+                    .allowsHitTesting(false)
 
                 VStack {
                     HStack {
@@ -407,8 +413,13 @@ private struct ContinueWatchingCardView: View {
                             Image(systemName: "xmark")
                                 .font(.system(size: 10, weight: .bold))
                                 .foregroundStyle(Color.white)
-                                .frame(width: 24, height: 24)
-                                .glassEffect(.clear.interactive(), in: Circle())
+                                .frame(width: 26, height: 26)
+                                .background(Color.black.opacity(0.56), in: Circle())
+                                .overlay(
+                                    Circle()
+                                        .stroke(Color.white.opacity(0.20), lineWidth: 0.5)
+                                )
+                                .contentShape(Circle())
                         }
                         .buttonStyle(.plain)
                     }
@@ -418,10 +429,7 @@ private struct ContinueWatchingCardView: View {
 
                 VStack {
                     Spacer()
-                    ProgressView(value: item.clampedProgress)
-                        .progressViewStyle(.linear)
-                        .tint(store.accentColor)
-                        .scaleEffect(x: 1, y: 0.75, anchor: .bottom)
+                    LightweightProgressBar(progress: item.clampedProgress, tint: store.accentColor)
                 }
             }
             .frame(width: 228, height: 128)
