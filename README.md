@@ -35,7 +35,7 @@ open HzTube.xcodeproj
 ## Build tự động trên GitHub Actions
 
 File `.github/workflows/build-ios-swift-ipa.yml` tự động chạy khi push lên nhánh `master` / `main` hoặc chạy thủ công qua **Actions → Build iOS Unsigned IPA (HzTube Swift Native) → Run workflow**:
-1. Chạy trên runner `bitrise-runner-test` (có thể đổi runner hoặc `bundle_id` khi chạy `workflow_dispatch`).
+1. Chạy trên runner `macos-26` (Apple Silicon + Xcode 26, miễn phí cho repo public; có thể đổi runner hoặc `bundle_id` khi chạy `workflow_dispatch`).
 2. Tự chọn Xcode 26+, cài `xcodegen`, sinh `HzTube.xcodeproj` từ `project.yml` và tải SPM `SwiftSoup`.
 3. Build bản Release arm64 không ký, xóa `_CodeSignature` và đóng gói `HzTube-unsigned.ipa`.
 4. Upload Artifact (lưu 30 ngày) và phát hành link tải trực tiếp tại GitHub Release tag `swift-latest` (không cần giải nén ZIP).
