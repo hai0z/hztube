@@ -133,7 +133,7 @@ struct SettingsView: View {
                             Text("Tên miền & Dò tìm")
                             Spacer()
                             Text(".\(store.currentDomainExtension)")
-                                .font(.subheadline.monospaced())
+                                .font(.system(.subheadline, design: .monospaced))
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -453,13 +453,13 @@ private struct ServerSettingsView: View {
             Section {
                 HStack(spacing: 4) {
                     Text("https://javhdz.")
-                        .font(.subheadline.monospaced())
+                        .font(.system(.subheadline, design: .monospaced))
                         .foregroundStyle(.secondary)
                     TextField("la, net, vip", text: $extensionInput)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
-                        .font(.subheadline.monospaced().weight(.semibold))
+                        .font(.system(.subheadline, design: .monospaced, weight: .semibold))
                         .onChange(of: extensionInput) { _, val in
                             let clean = val
                                 .replacingOccurrences(of: #"^[./]+"#, with: "", options: .regularExpression)
@@ -477,7 +477,7 @@ private struct ServerSettingsView: View {
                             Task { await applyExtension(ext) }
                         } label: {
                             Text(".\(ext)")
-                                .font(.caption.weight(active ? .bold : .medium).monospaced())
+                                .font(.system(.caption, design: .monospaced, weight: active ? .bold : .medium))
                                 .foregroundStyle(active ? Color.white : Color.primary)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 6)

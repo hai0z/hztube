@@ -5,7 +5,7 @@ import UIKit
 
 // MARK: - Synchronous Memory Cache (Zero Scroll Flicker)
 
-final class ImageMemoryCache {
+final class ImageMemoryCache: @unchecked Sendable {
     static let shared = ImageMemoryCache()
     private let cache = NSCache<NSString, UIImage>()
 
@@ -126,10 +126,11 @@ struct CachedAsyncImage: View {
         self.urlString = urlString
         self.contentMode = contentMode
         self.maxPixelSize = maxPixelSize
-        if let urlString, !urlString.isEmpty,
-           let cached = ImageMemoryCache.shared.image(for: urlString, maxPixelSize: maxPixelSize) {
-            _uiImage = State(initialValue: cached)
-        }
+        let initial: UIImage? = {
+            guard let urlString, !urlString.isEmpty else { return nil }
+            return ImageMemoryCache.shared.image(for: urlString, maxPixelSize: maxPixelSize)
+        }()
+        _uiImage = State(initialValue: initial)
     }
 
     var body: some View {

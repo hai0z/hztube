@@ -230,7 +230,7 @@ struct SearchView: View {
                             Task { await executeSearch(code) }
                         } label: {
                             Text(code)
-                                .font(.caption.weight(.bold).monospaced())
+                                .font(.system(.caption, design: .monospaced, weight: .bold))
                                 .foregroundStyle(store.accentColor)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 6)
