@@ -9,7 +9,6 @@ struct HomeView: View {
     @State private var path = NavigationPath()
     @State private var selectedCategory: SiteCategory = SiteCategory.allCategories[0]
     @State private var movies: [Movie] = []
-    @State private var trendingMovies: [Movie] = []
     @State private var currentPage = 1
     @State private var totalPages = 1
     @State private var isLoading = true
@@ -18,110 +17,75 @@ struct HomeView: View {
     @State private var showClearContinueAlert = false
 
     private let gridColumns = [
-        GridItem(.flexible(), spacing: 14),
-        GridItem(.flexible(), spacing: 14)
+        GridItem(.flexible(), spacing: 12),
+        GridItem(.flexible(), spacing: 12)
     ]
-
-    private var spotlightMovies: [Movie] {
-        Array(movies.prefix(5))
-    }
-
-    private var remainderMovies: [Movie] {
-        movies.count > 5 ? Array(movies.dropFirst(5)) : movies
-    }
-
-    private var editorsPickMovie: Movie? {
-        remainderMovies.count > 4 ? remainderMovies.first : nil
-    }
-
-    private var gridMovies: [Movie] {
-        if editorsPickMovie != nil {
-            return Array(remainderMovies.dropFirst())
-        }
-        return remainderMovies
-    }
 
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: AppDesign.sectionSpacing) {
+                LazyVStack(alignment: .leading, spacing: 18) {
+                    // 1. Minimal Monochrome Category Filter Bar (Apple Photos / Files Style)
+                    categoryFilterBar
+                        .padding(.top, 4)
+
                     if isLoading && movies.isEmpty {
-                        loadingStateView
+                        MovieGridSkeletonView(count: 8)
                     } else if let errorMessage, movies.isEmpty {
                         errorStateView(message: errorMessage)
                     } else {
-                        // 1. Apple TV+ Full-Bleed Premiere Carousel (Bleeds Behind Transparent Nav Bar)
-                        if !spotlightMovies.isEmpty {
-                            BillboardCarouselView(
-                                movies: spotlightMovies,
-                                tagLabel: selectedCategory.label,
-                                sectionPrefix: "home-\(selectedCategory.slug)",
-                                namespace: zoomNamespace,
-                                style: .fullBleed
-                            ) { destination in
-                                path.append(destination)
-                            }
-                        }
-
-                        // 2. Clean Apple Channel / Category Selector
-                        categoryPillBar
-
-                        // 3. Up Next / Continue Watching Shelf
+                        // 2. Compact Continue Watching Strip (Only when non-empty)
                         if !store.continueWatching.isEmpty {
-                            continueWatchingShelf
+                            continueWatchingSection
+                            Divider()
+                                .padding(.horizontal, AppDesign.horizontalPadding)
                         }
 
-                        // 4. Apple TV+ Top Charts Shelf (Big Stylized Numerals)
-                        if !trendingMovies.isEmpty {
-                            trendingShelf
-                        }
+                        // 3. Uniform 2-Column 16:9 Grid
+                        if !movies.isEmpty {
+                            LazyVGrid(columns: gridColumns, spacing: 18) {
+                                ForEach(Array(movies.enumerated()), id: \.element.id) { index, movie in
+                                    let tid = "home-\(selectedCategory.slug)-\(movie.url)"
+                                    MovieCardView(
+                                        movie: movie,
+                                        transitionID: tid,
+                                        namespace: zoomNamespace
+                                    ) { dest in
+                                        path.append(dest)
+                                    }
+                                    .onAppear {
+                                        if index >= movies.count - 4 {
+                                            Task { await loadMoreIfNeeded() }
+                                        }
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, AppDesign.horizontalPadding)
 
-                        // 5. Editor's Pick Wide Feature Story (Breaks Grid Monotony)
-                        if let pick = editorsPickMovie {
-                            editorsPickSection(pick)
-                        }
-
-                        // 6. Main 2-Column Cinema Grid with Infinite Scroll
-                        if !gridMovies.isEmpty {
-                            mainCatalogGrid
+                            if isLoadingMore {
+                                HStack {
+                                    Spacer()
+                                    ProgressView()
+                                        .padding(.vertical, 14)
+                                    Spacer()
+                                }
+                            }
                         }
                     }
                 }
-                .padding(.bottom, 32)
+                .padding(.bottom, 28)
             }
-            .ignoresSafeArea(edges: .top)
             .scrollIndicators(.hidden)
-            .scrollEdgeEffectStyle(.soft, for: .bottom)
+            .scrollEdgeEffectStyle(.soft, for: .all)
             .background(CinemaAmbientBackground(theme: store.theme))
             .refreshable {
                 HapticEngine.impact(.light)
                 await fetchCategory(selectedCategory, page: 1, isRefresh: true)
             }
-            .navigationTitle("HzTube")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Trang chủ")
+            .navigationBarTitleDisplayMode(.large)
             .toolbar {
-                ToolbarItem(placement: .principal) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "play.fill")
-                            .font(.caption.weight(.black))
-                            .foregroundStyle(store.accentColor)
-                        Text("HzTube")
-                            .font(.headline.weight(.bold))
-                            .foregroundStyle(.primary)
-                    }
-                }
-
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Menu {
-                        Picker("Danh mục", selection: $selectedCategory) {
-                            ForEach(SiteCategory.allCategories) { cat in
-                                Label(cat.label, systemImage: cat.symbolName).tag(cat)
-                            }
-                        }
-                    } label: {
-                        Image(systemName: selectedCategory.slug == "video" ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
-                    }
-
+                ToolbarItem(placement: .topBarTrailing) {
                     IncognitoToolbarButton()
                 }
             }
@@ -142,7 +106,7 @@ struct HomeView: View {
                     onSelectMovie: { movieDest in path.append(movieDest) }
                 )
             }
-            .alert("Xóa tiếp tục xem", isPresented: $showClearContinueAlert) {
+            .alert("Xóa đang xem", isPresented: $showClearContinueAlert) {
                 Button("Hủy", role: .cancel) {}
                 Button("Xóa tất cả", role: .destructive) {
                     withAnimation(.snappy) {
@@ -150,7 +114,7 @@ struct HomeView: View {
                     }
                 }
             } message: {
-                Text("Bạn có chắc muốn xóa tất cả phim trong danh sách Tiếp tục xem không?")
+                Text("Bạn có chắc muốn xóa danh sách đang xem dở không?")
             }
             .task(id: "\(selectedCategory.slug)-\(store.currentBaseURL)") {
                 await fetchCategory(selectedCategory, page: 1, isRefresh: false)
@@ -165,9 +129,9 @@ struct HomeView: View {
         }
     }
 
-    // MARK: - Category Selector
+    // MARK: - Monochrome Native Category Strip
 
-    private var categoryPillBar: some View {
+    private var categoryFilterBar: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
                 ForEach(SiteCategory.allCategories) { category in
@@ -181,20 +145,19 @@ struct HomeView: View {
                         }
                     } label: {
                         Text(category.label)
-                            .font(.subheadline.weight(isSelected ? .semibold : .medium))
-                            .foregroundStyle(isSelected ? Color.white : Color.primary)
-                            .padding(.horizontal, 15)
-                            .padding(.vertical, 8)
+                            .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                            .foregroundStyle(
+                                isSelected
+                                    ? (colorScheme == .dark ? Color.black : Color.white)
+                                    : Color.primary
+                            )
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 7)
                             .background(
                                 isSelected
-                                    ? AnyShapeStyle(store.accentColor.gradient)
-                                    : AnyShapeStyle(Color(uiColor: .secondarySystemFill)),
+                                    ? Color.primary
+                                    : Color(uiColor: .secondarySystemFill),
                                 in: Capsule()
-                            )
-                            .shadow(
-                                color: isSelected ? store.accentColor.opacity(0.32) : Color.clear,
-                                radius: 8,
-                                y: 3
                             )
                             .contentShape(Capsule())
                     }
@@ -206,20 +169,20 @@ struct HomeView: View {
         .scrollIndicators(.hidden)
     }
 
-    // MARK: - Continue Watching Shelf
+    // MARK: - Compact Continue Watching Section
 
-    private var continueWatchingShelf: some View {
-        VStack(alignment: .leading, spacing: 12) {
+    private var continueWatchingSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
             SectionHeaderView(
-                title: "Tiếp tục xem",
-                actionTitle: store.continueWatching.count > 1 ? "Xóa tất cả" : nil,
+                title: "Đang xem",
+                actionTitle: store.continueWatching.count > 1 ? "Xóa" : nil,
                 actionDestructive: true
             ) {
                 showClearContinueAlert = true
             }
 
             ScrollView(.horizontal) {
-                LazyHStack(spacing: 14) {
+                LazyHStack(spacing: 12) {
                     ForEach(store.continueWatching) { item in
                         let tid = "home-continue-\(item.movie.url)"
                         let destination = MovieDestination(movie: item.movie, transitionID: tid)
@@ -243,116 +206,7 @@ struct HomeView: View {
         }
     }
 
-    // MARK: - Top Charts Shelf
-
-    private var trendingShelf: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionHeaderView(
-                title: "Top Thịnh Hành",
-                subtitle: "Xem nhiều nhất hôm nay",
-                actionTitle: "Xem tất cả"
-            ) {
-                if let trendingCat = SiteCategory.allCategories.first(where: { $0.slug == "trending" }) {
-                    HapticEngine.selection()
-                    withAnimation(.snappy) {
-                        selectedCategory = trendingCat
-                    }
-                }
-            }
-
-            ScrollView(.horizontal) {
-                LazyHStack(spacing: 14) {
-                    ForEach(Array(trendingMovies.prefix(10).enumerated()), id: \.element.id) { index, movie in
-                        let tid = "home-trending-\(movie.url)"
-                        MovieCardView(
-                            movie: movie,
-                            transitionID: tid,
-                            namespace: zoomNamespace,
-                            rank: index + 1,
-                            fixedWidth: 228
-                        ) { dest in
-                            path.append(dest)
-                        }
-                    }
-                }
-                .padding(.horizontal, AppDesign.horizontalPadding)
-            }
-            .scrollIndicators(.hidden)
-        }
-    }
-
-    // MARK: - Editor's Pick Wide Story Card
-
-    private func editorsPickSection(_ movie: Movie) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionHeaderView(
-                title: "Tiêu điểm chọn lọc",
-                subtitle: "Đề xuất nổi bật trong \(selectedCategory.label)"
-            )
-
-            EditorialSpotlightCard(
-                movie: movie,
-                eyebrow: "Đề xuất biên tập",
-                transitionID: "home-pick-\(selectedCategory.slug)-\(movie.url)",
-                namespace: zoomNamespace
-            ) { dest in
-                path.append(dest)
-            }
-            .padding(.horizontal, AppDesign.horizontalPadding)
-        }
-    }
-
-    // MARK: - Main 2-Column Cinema Grid
-
-    private var mainCatalogGrid: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            SectionHeaderView(
-                title: selectedCategory.label,
-                subtitle: "Trang \(currentPage) / \(max(totalPages, 1))"
-            )
-
-            LazyVGrid(columns: gridColumns, spacing: 18) {
-                ForEach(Array(gridMovies.enumerated()), id: \.element.id) { index, movie in
-                    let tid = "home-grid-\(selectedCategory.slug)-\(movie.url)"
-                    MovieCardView(
-                        movie: movie,
-                        transitionID: tid,
-                        namespace: zoomNamespace
-                    ) { dest in
-                        path.append(dest)
-                    }
-                    .onAppear {
-                        if index >= gridMovies.count - 4 {
-                            Task { await loadMoreIfNeeded() }
-                        }
-                    }
-                }
-            }
-            .padding(.horizontal, AppDesign.horizontalPadding)
-
-            if isLoadingMore {
-                HStack {
-                    Spacer()
-                    ProgressView()
-                        .padding(.vertical, 14)
-                    Spacer()
-                }
-            }
-        }
-    }
-
-    // MARK: - Loading & Error States
-
-    private var loadingStateView: some View {
-        VStack(spacing: 20) {
-            Rectangle()
-                .fill(Color(uiColor: .secondarySystemBackground))
-                .frame(height: 430)
-                .redacted(reason: .placeholder)
-
-            MovieGridSkeletonView(count: 6)
-        }
-    }
+    // MARK: - Error State
 
     private func errorStateView(message: String) -> some View {
         ContentUnavailableView {
@@ -363,22 +217,26 @@ struct HomeView: View {
             Button("Thử lại") {
                 Task { await fetchCategory(selectedCategory, page: 1, isRefresh: false) }
             }
-            .buttonStyle(.glassProminent)
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.capsule)
             .tint(store.accentColor)
 
             Button("Cài đặt máy chủ") {
                 store.selectedTab = .settings
             }
-            .buttonStyle(.glass)
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
         }
-        .padding(.top, 140)
+        .padding(.top, 56)
     }
 
-    // MARK: - Data Fetching (Cold-Start Resilient + Non-Blocking Trending)
+    // MARK: - Data Fetching
 
     private func fetchCategory(_ category: SiteCategory, page: Int, isRefresh: Bool) async {
-        if page == 1 && !isRefresh && movies.isEmpty {
-            isLoading = true
+        if page == 1 && !isRefresh {
+            if movies.isEmpty {
+                isLoading = true
+            }
             errorMessage = nil
         }
 
@@ -400,15 +258,6 @@ struct HomeView: View {
             errorMessage = nil
             isLoading = false
             isLoadingMore = false
-
-            if page == 1 && (trendingMovies.isEmpty || isRefresh) {
-                Task {
-                    if let trending = try? await JavHDzService.shared.crawlCategory(path: "/trending/", page: 1),
-                       !trending.movies.isEmpty {
-                        trendingMovies = trending.movies
-                    }
-                }
-            }
         } catch is CancellationError {
             return
         } catch let urlError as URLError where urlError.code == .cancelled {

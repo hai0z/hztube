@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: - Subtle Cinema Spotlight Canvas (Apple TV+ Atmospheric Top Glow, GPU-Cached 120Hz)
+// MARK: - Pure Native iOS System Surface (Zero Colored Haze, Zero Visual Clutter)
 
 enum AppSurfaceStyle {
     case media
@@ -10,30 +10,16 @@ enum AppSurfaceStyle {
 struct CinemaAmbientBackground: View {
     let theme: CinemaTheme
     var style: AppSurfaceStyle = .media
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let base = style == .media
-            ? Color(uiColor: .systemBackground)
-            : Color(uiColor: .systemGroupedBackground)
-        let isDark = colorScheme == .dark
-
-        ZStack(alignment: .top) {
-            base
-
-            RadialGradient(
-                colors: [
-                    theme.primary.opacity(isDark ? 0.24 : 0.11),
-                    theme.secondary.opacity(isDark ? 0.08 : 0.04),
-                    Color.clear
-                ],
-                center: UnitPoint(x: 0.5, y: -0.05),
-                startRadius: 10,
-                endRadius: 340
-            )
-            .frame(height: 360)
+        Group {
+            switch style {
+            case .media:
+                Color(uiColor: .systemBackground)
+            case .grouped:
+                Color(uiColor: .systemGroupedBackground)
+            }
         }
-        .drawingGroup(opaque: true)
         .ignoresSafeArea()
     }
 }
@@ -118,7 +104,7 @@ struct FloatingToastBanner: View {
     }
 }
 
-// MARK: - Apple TV+ Editorial Section Header (Bold Display Title + Chevron Affordance)
+// MARK: - Clean Native iOS Section Header
 
 struct SectionHeaderView: View {
     let title: String
@@ -130,46 +116,25 @@ struct SectionHeaderView: View {
     @Environment(AppStore.self) private var store
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                if let action, actionTitle == nil {
-                    Button(action: action) {
-                        HStack(spacing: 4) {
-                            Text(title)
-                                .font(.title2.weight(.bold))
-                                .foregroundStyle(.primary)
-                            Image(systemName: "chevron.right")
-                                .font(.subheadline.weight(.bold))
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                } else {
-                    Text(title)
-                        .font(.title2.weight(.bold))
-                        .foregroundStyle(.primary)
-                }
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(title)
+                .font(.headline.weight(.semibold))
+                .foregroundStyle(.primary)
 
-                if let subtitle {
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+            if let subtitle {
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
 
             Spacer(minLength: 8)
 
             if let actionTitle, let action {
                 Button(action: action) {
-                    HStack(spacing: 3) {
-                        Text(actionTitle)
-                            .font(.subheadline.weight(.semibold))
-                        if !actionDestructive {
-                            Image(systemName: "chevron.right")
-                                .font(.caption2.weight(.bold))
-                        }
-                    }
-                    .foregroundStyle(actionDestructive ? Color.secondary : store.accentColor)
+                    Text(actionTitle)
+                        .font(.subheadline)
+                        .foregroundStyle(actionDestructive ? Color.secondary : store.accentColor)
                 }
                 .buttonStyle(.plain)
             }

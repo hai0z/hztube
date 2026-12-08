@@ -314,67 +314,13 @@ struct CinemaTheme: Identifiable, Hashable {
 
     static let all: [CinemaTheme] = [
         CinemaTheme(
-            id: "crimson",
-            name: "Đỏ Điện Ảnh",
-            subtitle: "Đỏ Apple TV · Hồng San Hô",
-            bgHex: "14060A",
-            bgDeepHex: "090305",
-            primaryHex: "FF2D55",
-            secondaryHex: "FF6482"
-        ),
-        CinemaTheme(
             id: "sapphire",
-            name: "Lam Hoàng Gia",
-            subtitle: "Xanh Điện Ảnh · Lam Thiên Thanh",
-            bgHex: "060A16",
-            bgDeepHex: "03060E",
+            name: "Lam Apple",
+            subtitle: "Chuẩn iOS Gốc · Dịu Mắt",
+            bgHex: "060A14",
+            bgDeepHex: "03050B",
             primaryHex: "0A84FF",
             secondaryHex: "64D2FF"
-        ),
-        CinemaTheme(
-            id: "indigo",
-            name: "Tím Tinh Tú",
-            subtitle: "Chàm Hiện Đại · Tím Lavender",
-            bgHex: "0B081E",
-            bgDeepHex: "060412",
-            primaryHex: "7C6BFF",
-            secondaryHex: "BF5AF2"
-        ),
-        CinemaTheme(
-            id: "espresso",
-            name: "Nâu Cà Phê",
-            subtitle: "Đồng Ấm · Hổ Phách Cổ Điển",
-            bgHex: "110B07",
-            bgDeepHex: "0A0604",
-            primaryHex: "C87D55",
-            secondaryHex: "F2C27B"
-        ),
-        CinemaTheme(
-            id: "sakura",
-            name: "Hồng Anh Đào",
-            subtitle: "Hồng Ionia · Ngọc Bích Dịu",
-            bgHex: "120810",
-            bgDeepHex: "0A0409",
-            primaryHex: "FF6B9E",
-            secondaryHex: "76E0C2"
-        ),
-        CinemaTheme(
-            id: "emerald",
-            name: "Lục Bảo Đậm",
-            subtitle: "Rừng Sâu · Ngọc Lam Mát",
-            bgHex: "05120B",
-            bgDeepHex: "030A06",
-            primaryHex: "30D158",
-            secondaryHex: "5AC8FA"
-        ),
-        CinemaTheme(
-            id: "glacier",
-            name: "Băng Bạch Tuyết",
-            subtitle: "Lam Băng Giá · Bạc Tinh Khiết",
-            bgHex: "060E14",
-            bgDeepHex: "03080C",
-            primaryHex: "5AC8FA",
-            secondaryHex: "E5F4FF"
         ),
         CinemaTheme(
             id: "titanium",
@@ -382,8 +328,53 @@ struct CinemaTheme: Identifiable, Hashable {
             subtitle: "Tối Giản · Bạc Titan Apple",
             bgHex: "0C0C0E",
             bgDeepHex: "070709",
-            primaryHex: "8E8E93",
+            primaryHex: "98989D",
             secondaryHex: "D1D1D6"
+        ),
+        CinemaTheme(
+            id: "indigo",
+            name: "Chàm Indigo",
+            subtitle: "Tím Chàm iOS · Thanh Lịch",
+            bgHex: "0A0818",
+            bgDeepHex: "05040E",
+            primaryHex: "5E5CE6",
+            secondaryHex: "8E8CEB"
+        ),
+        CinemaTheme(
+            id: "emerald",
+            name: "Lục Bảo",
+            subtitle: "Xanh Lá iOS · Tươi Mát",
+            bgHex: "05120B",
+            bgDeepHex: "030A06",
+            primaryHex: "30D158",
+            secondaryHex: "66E085"
+        ),
+        CinemaTheme(
+            id: "glacier",
+            name: "Xanh Băng",
+            subtitle: "Lam Nhạt · Sáng Sạch",
+            bgHex: "060E14",
+            bgDeepHex: "03080C",
+            primaryHex: "5AC8FA",
+            secondaryHex: "A8E3FF"
+        ),
+        CinemaTheme(
+            id: "espresso",
+            name: "Hổ Phách",
+            subtitle: "Đồng Ấm · Trầm Tĩnh",
+            bgHex: "110B07",
+            bgDeepHex: "0A0604",
+            primaryHex: "C87D55",
+            secondaryHex: "E5A97C"
+        ),
+        CinemaTheme(
+            id: "crimson",
+            name: "Đỏ San Hô",
+            subtitle: "Đỏ Trầm · Điểm Nhấn",
+            bgHex: "14060A",
+            bgDeepHex: "090305",
+            primaryHex: "E11D48",
+            secondaryHex: "FB7185"
         )
     ]
 
